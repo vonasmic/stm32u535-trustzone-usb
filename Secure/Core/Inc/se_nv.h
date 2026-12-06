@@ -46,6 +46,8 @@ extern "C" {
 #define SE_NV_PEER_FULL       ((lt_ret_t)203)
 /** Encrypt/decrypt request needs more pads than this half still has. */
 #define SE_TROPIC_LT_OTP_EXHAUSTED ((lt_ret_t)204)
+/** Wrong PIN, or the PIN attempt budget is already exhausted. Not a generic failure. */
+#define SE_TROPIC_LT_PIN_FAIL ((lt_ret_t)205)
 
 /** Which QKD half-cursor to read or advance. */
 typedef enum {

@@ -190,6 +190,9 @@ exit:
     wc_ForceZero(final_key, sizeof(final_key));
     wc_ForceZero(kek, sizeof(kek));
     if (ret != LT_OK) {
+        /* Wrap can fail after mlkem_make_key_from_seed sets s_mlkem_open.
+         * key_close is a no-op when the flag is still clear. */
+        se_tropic_mlkem_key_close();
         se_tropic_die = (int)ret;
     }
     return ret;

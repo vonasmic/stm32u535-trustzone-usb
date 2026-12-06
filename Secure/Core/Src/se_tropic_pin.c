@@ -240,13 +240,13 @@ lt_ret_t se_tropic_pin_setup(lt_handle_t *h, const uint8_t *master_secret, const
     ret = pin_hmac_sha384(master_secret, SE_TROPIC_PIN_HMAC_LEN, (const uint8_t *)"2", 1u, final_key);
 
 exit:
-    (void)memset(kdf_in, 0, sizeof(kdf_in));
-    (void)memset(u, 0, sizeof(u));
-    (void)memset(v, 0, sizeof(v));
-    (void)memset(s1, 0, sizeof(s1));
-    (void)memset(s2, 0, sizeof(s2));
-    (void)memset(k_i, 0, sizeof(k_i));
-    (void)memset(&nvm, 0, sizeof(nvm));
+    wc_ForceZero(kdf_in, sizeof(kdf_in));
+    wc_ForceZero(u, sizeof(u));
+    wc_ForceZero(v, sizeof(v));
+    wc_ForceZero(s1, sizeof(s1));
+    wc_ForceZero(s2, sizeof(s2));
+    wc_ForceZero(k_i, sizeof(k_i));
+    wc_ForceZero(&nvm, sizeof(nvm));
     return ret;
 }
 
@@ -294,7 +294,7 @@ lt_ret_t se_tropic_pin_check(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len
         goto exit;
     }
     if (nvm.i == 0u) {
-        ret = LT_FAIL;
+        ret = SE_TROPIC_LT_PIN_FAIL;
         goto exit;
     }
 
@@ -326,7 +326,7 @@ lt_ret_t se_tropic_pin_check(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len
         goto exit;
     }
     if (pin_ct_equal(nvm.t, t_, sizeof(t_)) == 0) {
-        ret = LT_FAIL;
+        ret = SE_TROPIC_LT_PIN_FAIL;
         goto exit;
     }
 
@@ -352,14 +352,14 @@ lt_ret_t se_tropic_pin_check(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len
     ret = pin_hmac_sha384(s_, SE_TROPIC_PIN_HMAC_LEN, (const uint8_t *)"2", 1u, final_key);
 
 exit:
-    (void)memset(kdf_in, 0, sizeof(kdf_in));
-    (void)memset(s1, 0, sizeof(s1));
-    (void)memset(s2, 0, sizeof(s2));
-    (void)memset(k_i, 0, sizeof(k_i));
-    (void)memset(v_, 0, sizeof(v_));
-    (void)memset(s_, 0, sizeof(s_));
-    (void)memset(t_, 0, sizeof(t_));
-    (void)memset(u, 0, sizeof(u));
-    (void)memset(&nvm, 0, sizeof(nvm));
+    wc_ForceZero(kdf_in, sizeof(kdf_in));
+    wc_ForceZero(s1, sizeof(s1));
+    wc_ForceZero(s2, sizeof(s2));
+    wc_ForceZero(k_i, sizeof(k_i));
+    wc_ForceZero(v_, sizeof(v_));
+    wc_ForceZero(s_, sizeof(s_));
+    wc_ForceZero(t_, sizeof(t_));
+    wc_ForceZero(u, sizeof(u));
+    wc_ForceZero(&nvm, sizeof(nvm));
     return ret;
 }

@@ -47,7 +47,7 @@ int main(void)
     TEST_ASSERT(memcmp(final_setup, final_check, sizeof(final_setup)) == 0, "final_key matches");
 
     ret = se_tropic_pin_check(h, pin_wrong, sizeof(pin_wrong), add, sizeof(add), final_check);
-    TEST_ASSERT_EQ(ret, LT_FAIL, "wrong PIN fails");
+    TEST_ASSERT_EQ(ret, SE_TROPIC_LT_PIN_FAIL, "wrong PIN fails");
     {
         uint8_t zeros[SE_TROPIC_PIN_HMAC_LEN] = {0};
         TEST_ASSERT(memcmp(final_check, zeros, sizeof(zeros)) == 0, "final_key wiped on fail");
@@ -59,10 +59,10 @@ int main(void)
 
     for (i = 0; i < (int)SE_TROPIC_PIN_ROUNDS; i++) {
         ret = se_tropic_pin_check(h, pin_wrong, sizeof(pin_wrong), add, sizeof(add), final_check);
-        TEST_ASSERT_EQ(ret, LT_FAIL, "wrong PIN consumes attempt");
+        TEST_ASSERT_EQ(ret, SE_TROPIC_LT_PIN_FAIL, "wrong PIN consumes attempt");
     }
     ret = se_tropic_pin_check(h, pin, sizeof(pin), add, sizeof(add), final_check);
-    TEST_ASSERT_EQ(ret, LT_FAIL, "correct PIN fails after exhaustion");
+    TEST_ASSERT_EQ(ret, SE_TROPIC_LT_PIN_FAIL, "correct PIN fails after exhaustion");
 
     se_tropic_deinit_session();
     host_crypto_deinit();

@@ -446,7 +446,7 @@ static uint32_t session_map_open_err(lt_ret_t ret)
     if (ret == SE_TROPIC_LT_TAMPERED) {
         return SECURE_OTP_ERR_TAMPERED;
     }
-    if (ret == LT_FAIL) {
+    if (ret == SE_TROPIC_LT_PIN_FAIL) {
         return SECURE_OTP_ERR_PIN;
     }
     return SECURE_OTP_ERR_FAIL;

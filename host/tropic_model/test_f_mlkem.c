@@ -260,7 +260,7 @@ int main(void)
     (void)memset(out, 0xEE, sizeof(out));
     ret = host_otp_xor_message(h, pin_bad, sizeof(pin_bad), add, sizeof(add), msg, 8u, out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, NULL);
-    TEST_ASSERT_EQ(ret, LT_FAIL, "wrong PIN fails");
+    TEST_ASSERT_EQ(ret, SE_TROPIC_LT_PIN_FAIL, "wrong PIN fails");
     for (i = 0; i < 8; i++) {
         TEST_ASSERT(out[i] == 0xEE, "wrong PIN leaves out untouched");
     }
