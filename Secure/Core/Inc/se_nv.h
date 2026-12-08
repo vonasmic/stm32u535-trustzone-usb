@@ -4,9 +4,12 @@
  *
  * Page 22 is plaintext at fixed offsets (no NV AEAD). Tropic R-MEM / PIN /
  * ML-KEM KEK still use generate-once secure_dwk. Provision appends fill, arm,
- * pad length, and end cursors to the blank tail (eight fills). A later
- * full-page write folds that log into the record. Reads replay the log.
- * Pairing priv and the device seed are not loaded on OTP/peer paths.
+ * pad length, and end cursors to the blank tail (eight fills). Cursor and
+ * TIME-floor updates append to the journal between the cold record and that
+ * tail. A full-page write folds both tails into the cold record and clears
+ * them. Reads replay the cold record, the provision tail, then the journal
+ * records for the latest fill. Pairing priv and the device seed are not
+ * loaded on OTP/peer paths.
  */
 #ifndef SE_NV_H
 #define SE_NV_H
@@ -128,7 +131,10 @@ lt_ret_t se_nv_arm_otp_cursors(uint16_t base_encrypt, uint16_t base_decrypt);
 /** Copy armed encrypt/decrypt bases. LT_FAIL when OTP is not armed. */
 lt_ret_t se_nv_get_otp_bases(uint16_t *base_encrypt, uint16_t *base_decrypt);
 
-/** Update one direction's current cursor (must already have fill + armed OTP). */
+/**
+ * Append one cursor journal record (must already have fill + armed OTP).
+ * A full journal folds into the cold record instead of appending.
+ */
 lt_ret_t se_nv_set_cursor(se_nv_otp_dir_t dir, uint16_t cursor);
 
 /**
@@ -140,7 +146,10 @@ lt_ret_t se_nv_get_otp_end(se_nv_otp_dir_t dir, uint16_t *end);
 /** Update both end cursors at once (must already have fill + armed OTP). */
 lt_ret_t se_nv_set_otp_ends(uint16_t end_encrypt, uint16_t end_decrypt);
 
-/** Persist TIME floor (sets SE_NV_FLAG_TIME). Keeps fill fields. */
+/**
+ * Append a higher TIME floor (sets SE_NV_FLAG_TIME). A value less than or
+ * equal to the replayed floor appends nothing. A full journal folds.
+ */
 lt_ret_t se_nv_set_time_floor(uint32_t unix_utc);
 
 /** Persist host pairing key (slot 1–3). Keeps fill / TIME fields. */

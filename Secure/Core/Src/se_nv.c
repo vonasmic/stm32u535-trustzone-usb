@@ -3,8 +3,10 @@
  * @brief   Plaintext MCU NV at fixed offsets; slice reads, RMW writes
  *
  * Bytes [0,32) are generate-once secure_dwk (Tropic AEAD / PIN / pw hash).
- * The record starts at offset 32. Pairing priv and the device SK are only
- * copied when those APIs run. The 8 KB work buffer is the SRAM4 NV page.
+ * The record starts at offset 32 and ends at 3916. A 214-slot journal of
+ * 16-byte cursor and TIME-floor records occupies [3920, 7344). The provision
+ * tail starts at 7344. Pairing priv and the device SK are only copied when
+ * those APIs run. The 8 KB work buffer is the SRAM4 NV page.
  */
 #include "se_nv.h"
 #include "se_nv_internal.h"
@@ -18,7 +20,9 @@
 static uint8_t *s_nv_page; /* se_nv_page_acquire, not the arena */
 
 #define SE_NV_MAGIC   0x53454E56u /* SENV */
-#define SE_NV_VERSION 10u
+#define SE_NV_VERSION 11u
+/** v10 pages have an empty journal; cold fields and the provision tail still load. */
+#define SE_NV_VERSION_V10 10u
 
 #define SE_NV_PEER_SLOT_LEN (1u + SE_NV_PEER_NAME_MAX + SE_NV_PEER_HASH_LEN + 2u)
 
@@ -73,6 +77,11 @@ static uint8_t s_pending_fill[SE_NV_FILL_ID_LEN];
 static uint8_t s_pending_valid;
 static uint8_t s_ops[SE_NV_OPS_LEN];
 
+static int nv_version_ok(uint16_t ver)
+{
+    return (ver == SE_NV_VERSION) || (ver == SE_NV_VERSION_V10);
+}
+
 static int otp_dir_ok(se_nv_otp_dir_t dir)
 {
     return (dir == SE_NV_OTP_ENCRYPT) || (dir == SE_NV_OTP_DECRYPT);
@@ -124,7 +133,7 @@ static lt_ret_t nv_rec_present(int *present)
         return LT_OK;
     }
     ver = se_u16le(hdr + 4);
-    if (ver != SE_NV_VERSION) {
+    if (nv_version_ok(ver) == 0) {
         return SE_TROPIC_LT_TAMPERED;
     }
     *present = 1;
@@ -260,6 +269,25 @@ static lt_ret_t unpack_ops(const uint8_t *ops, se_nv_state_t *out)
 #error "NV provision log must refuse a 9th fill"
 #endif
 
+/* First 16-byte boundary after the cold record, through the provision tail.
+ * 3424 bytes = 214 records. Cursor and TIME updates append here. */
+#define SE_NV_JRN_OFF     3920u
+#define SE_NV_JRN_END     SE_NV_LOG_OFF
+#define SE_NV_JRN_REC_LEN 16u
+#define SE_NV_JRN_CUR_E   0x11u
+#define SE_NV_JRN_CUR_D   0x12u
+#define SE_NV_JRN_TIME    0x13u
+
+_Static_assert(SE_NV_REC_END == 3916u, "cold record end moved");
+_Static_assert(((SE_NV_REC_END + 15u) & ~15u) == SE_NV_JRN_OFF,
+               "journal is not the first 16-byte boundary after the cold record");
+_Static_assert((SE_NV_JRN_OFF % 16u) == 0u, "journal is not 16-byte aligned");
+_Static_assert(SE_NV_JRN_END == 7344u, "journal must end at the provision log");
+_Static_assert(((SE_NV_JRN_END - SE_NV_JRN_OFF) % SE_NV_JRN_REC_LEN) == 0u,
+               "journal length is not a whole number of records");
+_Static_assert((SE_NV_JRN_END - SE_NV_JRN_OFF) / SE_NV_JRN_REC_LEN == 214u,
+               "journal must hold 214 records");
+
 static uint16_t log_crc(const uint8_t *slot, uint16_t len)
 {
     uint16_t s = 0xA55Au;
@@ -320,8 +348,11 @@ static void log_apply(se_nv_state_t *st, const uint8_t *slot, uint8_t type)
     }
 }
 
-/** Replay complete slots. @p open is 1 when the next byte is still erased. */
-static lt_ret_t log_walk(se_nv_state_t *st, uint16_t *append_at, int *open)
+/**
+ * Replay complete slots. @p open is 1 when the next byte is still erased.
+ * @p nfill receives the number of CRC-good FILL records before the first gap.
+ */
+static lt_ret_t log_walk(se_nv_state_t *st, uint16_t *append_at, int *open, uint8_t *nfill)
 {
     uint16_t off = SE_NV_LOG_OFF;
 
@@ -330,6 +361,9 @@ static lt_ret_t log_walk(se_nv_state_t *st, uint16_t *append_at, int *open)
     }
     if (open != NULL) {
         *open = 0;
+    }
+    if (nfill != NULL) {
+        *nfill = 0U;
     }
     while ((uint32_t)off + SE_NV_LOG_STEP_LEN <= SE_NV_PAGE_SIZE) {
         uint8_t slot[SE_NV_LOG_FILL_LEN];
@@ -364,6 +398,9 @@ static lt_ret_t log_walk(se_nv_state_t *st, uint16_t *append_at, int *open)
         if (se_u16le(slot + 2) != log_crc(slot, len)) {
             return LT_OK;
         }
+        if ((nfill != NULL) && (type == SE_NV_LOG_FILL)) {
+            *nfill = (uint8_t)(*nfill + 1U);
+        }
         log_apply(st, slot, type);
         off = (uint16_t)(off + len);
     }
@@ -392,7 +429,7 @@ static lt_ret_t log_append(const uint8_t *slot, uint16_t len)
     int open = 0;
     lt_ret_t ret;
 
-    ret = log_walk(NULL, &at, &open);
+    ret = log_walk(NULL, &at, &open, NULL);
     if (ret != LT_OK) {
         return ret;
     }
@@ -456,6 +493,165 @@ static lt_ret_t log_append_ends(uint16_t end_e, uint16_t end_d)
     return log_append(slot, SE_NV_LOG_STEP_LEN);
 }
 
+/**
+ * Journal record (16 bytes). CRC matches the provision log (bytes 2..3 skipped):
+ *   [0]    type: encrypt cursor, decrypt cursor, or time floor
+ *   [1]    fill ordinal (count of FILL records in the provision tail; 0 if none)
+ *   [2..3] CRC
+ *   [4..5] cursor, or [4..7] unix time
+ *   rest   0
+ * A failed CRC stops the walk. The previous record stands; the page is not rewritten.
+ */
+static int jrn_type_ok(uint8_t type)
+{
+    return (type == SE_NV_JRN_CUR_E) || (type == SE_NV_JRN_CUR_D) || (type == SE_NV_JRN_TIME);
+}
+
+static void jrn_apply(se_nv_state_t *st, const uint8_t *slot)
+{
+    if (slot[0] == SE_NV_JRN_CUR_E) {
+        st->cursor_encrypt = se_u16le(slot + 4);
+    } else if (slot[0] == SE_NV_JRN_CUR_D) {
+        st->cursor_decrypt = se_u16le(slot + 4);
+    } else if (slot[0] == SE_NV_JRN_TIME) {
+        st->time_floor = se_u32le(slot + 4);
+        st->flags |= SE_NV_FLAG_TIME;
+    }
+}
+
+/**
+ * Walk journal records. @p open is 1 when a blank slot remains.
+ * @p torn is 1 when a programmed record fails CRC; later slots are left alone.
+ * Only records whose ordinal equals @p ordinal are applied to @p st.
+ */
+static lt_ret_t jrn_walk(se_nv_state_t *st, uint8_t ordinal, uint16_t *append_at, int *open,
+                         int *torn)
+{
+    uint16_t off = SE_NV_JRN_OFF;
+
+    if (append_at != NULL) {
+        *append_at = off;
+    }
+    if (open != NULL) {
+        *open = 0;
+    }
+    if (torn != NULL) {
+        *torn = 0;
+    }
+    while ((uint32_t)off + SE_NV_JRN_REC_LEN <= SE_NV_JRN_END) {
+        uint8_t slot[SE_NV_JRN_REC_LEN];
+        lt_ret_t ret;
+
+        ret = se_tropic_port_nv_slice_read(off, slot, SE_NV_JRN_REC_LEN);
+        if (ret != LT_OK) {
+            return ret;
+        }
+        if (slice_blank(slot, SE_NV_JRN_REC_LEN) != 0) {
+            if (append_at != NULL) {
+                *append_at = off;
+            }
+            if (open != NULL) {
+                *open = 1;
+            }
+            return LT_OK;
+        }
+        if ((jrn_type_ok(slot[0]) == 0) ||
+            (se_u16le(slot + 2) != log_crc(slot, SE_NV_JRN_REC_LEN))) {
+            if (torn != NULL) {
+                *torn = 1;
+            }
+            return LT_OK;
+        }
+        if ((st != NULL) && (slot[1] == ordinal)) {
+            jrn_apply(st, slot);
+        }
+        off = (uint16_t)(off + SE_NV_JRN_REC_LEN);
+    }
+    return LT_OK;
+}
+
+static lt_ret_t jrn_used(int *used)
+{
+    uint8_t b = 0xffu;
+    lt_ret_t ret;
+
+    if (used == NULL) {
+        return LT_PARAM_ERR;
+    }
+    *used = 0;
+    ret = se_tropic_port_nv_slice_read(SE_NV_JRN_OFF, &b, 1U);
+    if (ret != LT_OK) {
+        return ret;
+    }
+    *used = (b != 0xffu) ? 1 : 0;
+    return LT_OK;
+}
+
+static lt_ret_t jrn_program(uint16_t at, uint8_t type, uint8_t ordinal, uint32_t value, int is_time)
+{
+    uint8_t slot[SE_NV_JRN_REC_LEN];
+
+    (void)memset(slot, 0, sizeof(slot));
+    slot[0] = type;
+    slot[1] = ordinal;
+    if (is_time != 0) {
+        se_put_u32le(slot + 4, value);
+    } else {
+        se_put_u16le(slot + 4, (uint16_t)value);
+    }
+    log_seal(slot, SE_NV_JRN_REC_LEN);
+    return log_program_at(at, slot, SE_NV_JRN_REC_LEN);
+}
+
+/**
+ * Append one journal record.
+ * @p full is set when every slot is occupied; the caller folds and nothing is programmed.
+ * A torn record returns LT_FAIL and leaves the page unchanged.
+ */
+static lt_ret_t jrn_append(uint8_t type, uint8_t ordinal, uint32_t value, int is_time, int *full)
+{
+    uint16_t at = 0U;
+    int open = 0;
+    int torn = 0;
+    lt_ret_t ret;
+
+    if (full != NULL) {
+        *full = 0;
+    }
+    ret = jrn_walk(NULL, 0U, &at, &open, &torn);
+    if (ret != LT_OK) {
+        return ret;
+    }
+    if (torn != 0) {
+        return LT_FAIL;
+    }
+    if (open == 0) {
+        if (full != NULL) {
+            *full = 1;
+        }
+        return LT_OK;
+    }
+    return jrn_program(at, type, ordinal, value, is_time);
+}
+
+/** Append, or fold @p st into the cold record when the journal has no free slot. */
+static lt_ret_t jrn_append_or_fold(const se_nv_state_t *st, uint8_t type, uint32_t value, int is_time)
+{
+    uint8_t ordinal = 0U;
+    int full = 0;
+    lt_ret_t ret;
+
+    ret = log_walk(NULL, NULL, NULL, &ordinal);
+    if (ret != LT_OK) {
+        return ret;
+    }
+    ret = jrn_append(type, ordinal, value, is_time, &full);
+    if ((ret != LT_OK) || (full == 0)) {
+        return ret;
+    }
+    return se_nv_store(st);
+}
+
 static void rec_init(uint8_t *page)
 {
     (void)memset(page + SE_NV_OFF_MAGIC, 0, SE_NV_REC_END - SE_NV_OFF_MAGIC);
@@ -463,19 +659,24 @@ static void rec_init(uint8_t *page)
     se_put_u16le(page + SE_NV_OFF_VER, SE_NV_VERSION);
 }
 
-/** Copy a pending provision log into the base record. The tail is cleared on commit. */
+/** Copy replayed provision and journal state into the cold record. Commit clears both tails. */
 static lt_ret_t nv_fold_log(void)
 {
     se_nv_state_t st;
     uint16_t at = 0U;
     int open = 0;
+    int journal = 0;
     lt_ret_t ret;
 
-    ret = log_walk(NULL, &at, &open);
+    ret = log_walk(NULL, &at, &open, NULL);
     if (ret != LT_OK) {
         return ret;
     }
-    if ((open != 0) && (at == SE_NV_LOG_OFF)) {
+    ret = jrn_used(&journal);
+    if (ret != LT_OK) {
+        return ret;
+    }
+    if ((open != 0) && (at == SE_NV_LOG_OFF) && (journal == 0)) {
         return LT_OK;
     }
     ret = se_nv_load(&st);
@@ -508,10 +709,11 @@ static lt_ret_t nv_begin_write(void)
     if ((slice_blank(s_nv_page + SE_NV_OFF_MAGIC, 6U) != 0) ||
         (se_u32le(s_nv_page + SE_NV_OFF_MAGIC) != SE_NV_MAGIC)) {
         rec_init(s_nv_page);
-    } else if (se_u16le(s_nv_page + SE_NV_OFF_VER) != SE_NV_VERSION) {
+    } else if (nv_version_ok(se_u16le(s_nv_page + SE_NV_OFF_VER)) == 0) {
         nv_work_wipe();
         return SE_TROPIC_LT_TAMPERED;
     }
+    se_put_u16le(s_nv_page + SE_NV_OFF_VER, SE_NV_VERSION);
     ret = nv_fold_log();
     if (ret != LT_OK) {
         nv_work_wipe();
@@ -536,7 +738,7 @@ static lt_ret_t nv_commit_write(void)
             return ret;
         }
     }
-    (void)memset(s_nv_page + SE_NV_LOG_OFF, 0xff, SE_NV_PAGE_SIZE - SE_NV_LOG_OFF);
+    (void)memset(s_nv_page + SE_NV_JRN_OFF, 0xff, SE_NV_PAGE_SIZE - SE_NV_JRN_OFF);
     ret = se_tropic_port_nv_page_write(s_nv_page);
     nv_work_wipe();
     return ret;
@@ -666,6 +868,7 @@ static int nv_has_u16(uint16_t off, uint16_t min, uint16_t max)
 lt_ret_t se_nv_load(se_nv_state_t *out)
 {
     int present = 0;
+    uint8_t fills = 0U;
     lt_ret_t ret;
 
     if (out == NULL) {
@@ -676,20 +879,24 @@ lt_ret_t se_nv_load(se_nv_state_t *out)
     if (ret != LT_OK) {
         return ret;
     }
-    if (present == 0) {
-        return log_walk(out, NULL, NULL);
-    }
-    ret = se_tropic_port_nv_slice_read(SE_NV_OFF_FLAGS, s_ops, SE_NV_OPS_LEN);
-    if (ret != LT_OK) {
+    if (present != 0) {
+        ret = se_tropic_port_nv_slice_read(SE_NV_OFF_FLAGS, s_ops, SE_NV_OPS_LEN);
+        if (ret != LT_OK) {
+            wc_ForceZero(s_ops, sizeof(s_ops));
+            return ret;
+        }
+        ret = unpack_ops(s_ops, out);
         wc_ForceZero(s_ops, sizeof(s_ops));
-        return ret;
+        if (ret != LT_OK) {
+            return ret;
+        }
     }
-    ret = unpack_ops(s_ops, out);
-    wc_ForceZero(s_ops, sizeof(s_ops));
+    ret = log_walk(out, NULL, NULL, &fills);
     if (ret != LT_OK) {
         return ret;
     }
-    return log_walk(out, NULL, NULL);
+    /* Journal records from an older fill stay in flash and are not applied. */
+    return jrn_walk(out, fills, NULL, NULL, NULL);
 }
 
 lt_ret_t se_nv_store(const se_nv_state_t *in)
@@ -849,7 +1056,8 @@ lt_ret_t se_nv_set_cursor(se_nv_otp_dir_t dir, uint16_t cursor)
         return LT_FAIL;
     }
     *cursor_field(&st, dir) = cursor;
-    return se_nv_store(&st);
+    return jrn_append_or_fold(&st, (dir == SE_NV_OTP_DECRYPT) ? SE_NV_JRN_CUR_D : SE_NV_JRN_CUR_E,
+                              (uint32_t)cursor, 0);
 }
 
 lt_ret_t se_nv_get_otp_end(se_nv_otp_dir_t dir, uint16_t *end)
@@ -898,15 +1106,17 @@ lt_ret_t se_nv_set_time_floor(uint32_t unix_utc)
     if (ret != LT_OK) {
         return ret;
     }
+    if (unix_utc <= st.time_floor) {
+        return LT_OK;
+    }
     st.time_floor = unix_utc;
     st.flags |= SE_NV_FLAG_TIME;
-    return se_nv_store(&st);
+    return jrn_append_or_fold(&st, SE_NV_JRN_TIME, unix_utc, 1);
 }
 
 lt_ret_t se_nv_get_time_floor(uint32_t *unix_utc, int *present)
 {
-    uint32_t flags = 0U;
-    int rec = 0;
+    se_nv_state_t st;
     lt_ret_t ret;
 
     if ((unix_utc == NULL) || (present == NULL)) {
@@ -914,22 +1124,16 @@ lt_ret_t se_nv_get_time_floor(uint32_t *unix_utc, int *present)
     }
     *present = 0;
     *unix_utc = 0U;
-    ret = nv_rec_present(&rec);
+    ret = se_nv_load(&st);
     if (ret != LT_OK) {
         return ret;
     }
-    if (rec == 0) {
-        return LT_OK;
-    }
-    ret = nv_read_u32(SE_NV_OFF_FLAGS, &flags);
-    if (ret != LT_OK) {
-        return ret;
-    }
-    if ((flags & SE_NV_FLAG_TIME) == 0U) {
+    if ((st.flags & SE_NV_FLAG_TIME) == 0U) {
         return LT_OK;
     }
     *present = 1;
-    return nv_read_u32(SE_NV_OFF_TIME, unix_utc);
+    *unix_utc = st.time_floor;
+    return LT_OK;
 }
 
 lt_ret_t se_nv_set_pairing(uint8_t slot, const uint8_t priv[SE_NV_PAIRING_KEY_LEN],

@@ -115,6 +115,17 @@ static uint8_t s_nv_page[SE_NV_PAGE_SIZE];
 static uint8_t s_creds_page[SE_CREDS_PAGE_SIZE];
 static uint8_t s_nv_inited;
 static uint8_t s_creds_inited;
+static uint32_t s_nv_page_writes;
+
+uint32_t host_nv_page_write_count(void)
+{
+    return s_nv_page_writes;
+}
+
+void host_nv_page_write_reset(void)
+{
+    s_nv_page_writes = 0U;
+}
 
 static void nv_host_ensure(void)
 {
@@ -171,6 +182,7 @@ lt_ret_t se_tropic_port_nv_page_write(const uint8_t src[SE_NV_PAGE_SIZE])
         return LT_PARAM_ERR;
     }
     nv_host_ensure();
+    s_nv_page_writes++;
     (void)memcpy(s_nv_page, src, SE_NV_PAGE_SIZE);
     return LT_OK;
 }

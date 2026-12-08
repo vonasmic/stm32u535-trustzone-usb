@@ -5,6 +5,8 @@
 #ifndef HOST_TROPIC_H
 #define HOST_TROPIC_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -14,6 +16,12 @@ extern "C" {
 
 /** Use before firmware attach. 0 keeps HOST_TROPIC_DEFAULT_PORT. */
 void host_tropic_set_port(unsigned port);
+
+/** Times {@code se_tropic_port_nv_page_write} has erased the host NV page. */
+uint32_t host_nv_page_write_count(void);
+
+/** Zero {@code host_nv_page_write_count}. */
+void host_nv_page_write_reset(void);
 
 #ifdef __cplusplus
 }
