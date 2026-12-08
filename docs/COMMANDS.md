@@ -84,7 +84,7 @@ Reply: `u8 status | u16le msg_len | msg` (ASCII, no NUL on the wire, max 160). P
 ### `<unix>`
 
 - Decimal (`strtoul` base 10), **must be non-zero**, no extra tokens. Else `failed`.
-- Silicon and `se_host`: `SECURE_TlsStart_nsc_call` → `se_time_set_unix` then `se_tls_arm`. Accepted range **1704067200–2145916800** (2024-01-01 … 2038-01-01). If the value is behind the TIME floor, firmware keeps the floor (no USB notice). Host wolfSSL still uses the **process clock** (no `TIME_OVERRIDES`).
+- Silicon and `se_host`: `SECURE_TlsStart_nsc_call` → `se_time_set_unix` then `se_tls_arm`. Accepted range **1704067200–2145916800** (2024-01-01 … 2038-01-01). `se_time_set_unix` updates the RAM clock used for certificate checks and does not write NV. If the value is behind the TIME floor, firmware keeps that floor (no USB notice). The NV floor rises only after a successful TLS handshake, and it is never lowered. A handshake that does not finish leaves the stored floor unchanged. Host wolfSSL still uses the **process clock** (no `TIME_OVERRIDES`).
 
 On USB (silicon or PTY), success sets `s_tls_armed`: further type `0x01` is the TLS byte stream until `SECURE_USB_IDLE`, error, disconnect, DTR off, or RX overflow. A type `0x00` command that arrives in that window is queued.
 

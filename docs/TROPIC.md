@@ -122,7 +122,7 @@ Operational fields sit first; `pw_hash`, pairing **priv**, and the device seed s
 | `pairing_priv` | 32 B | X25519 host private (MCU NV; also returned once on MANAGE PAIRING TLS) |
 | `sk_len` + device seed | u16 + 32 B | ML-DSA-65 seed at byte 3884; regenerated for `CLIENT CSR` and mTLS |
 
-The record ends at byte 3916. Bytes 3916–7343 are reserved; the fixed provision log starts at byte 7344 and holds eight 96-byte fills.
+The record ends at byte 3916. One tail from byte 3920 holds fill, arm, pad, ends, cursor, and TIME records. Encrypt and decrypt fold it while 1024 bytes are still free.
 
 The expanded 6016-byte PKCS#8 key exists only in Secure RAM. The 6 KiB DER scratch is in main Secure RAM, not SRAM4.
 

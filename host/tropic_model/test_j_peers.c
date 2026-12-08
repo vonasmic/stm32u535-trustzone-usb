@@ -214,7 +214,7 @@ int main(void)
         TEST_ASSERT_EQ(ret, LT_OK, "remove slot");
     }
 
-    ret = se_nv_set_time_floor(1700000000U);
+    ret = se_nv_set_time_floor(1700000000U, 0);
     TEST_ASSERT_EQ(ret, LT_OK, "set time floor");
     ret = se_nv_get_time_floor(&floor, &present);
     TEST_ASSERT_EQ(ret, LT_OK, "load time");

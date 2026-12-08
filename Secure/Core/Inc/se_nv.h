@@ -3,13 +3,12 @@
  * @brief   MCU NV: fill_id, OTP cursors, TIME floor, pairing, peers, identity
  *
  * Page 22 is plaintext at fixed offsets (no NV AEAD). Tropic R-MEM / PIN /
- * ML-KEM KEK still use generate-once secure_dwk. Provision appends fill, arm,
- * pad length, and end cursors to the blank tail (eight fills). Cursor and
- * TIME-floor updates append to the journal between the cold record and that
- * tail. A full-page write folds both tails into the cold record and clears
- * them. Reads replay the cold record, the provision tail, then the journal
- * records for the latest fill. Pairing priv and the device seed are not
- * loaded on OTP/peer paths.
+ * ML-KEM KEK still use generate-once secure_dwk. One tail from byte 3920
+ * holds fill, arm, pad length, end cursors, OTP cursors, and the TIME floor.
+ * Encrypt and decrypt fold that tail while 1024 bytes are still free. Other
+ * appends program a record, or fail without erasing when it does not fit.
+ * A full-page write folds the tail into the cold record and clears it.
+ * Pairing priv and the device seed are not loaded on OTP/peer paths.
  */
 #ifndef SE_NV_H
 #define SE_NV_H
@@ -124,6 +123,7 @@ lt_ret_t se_nv_get_pad_plain(uint16_t *pad_plain);
 /**
  * Arm both OTP halves: store bases and set both current (start) cursors and
  * both end (write) cursors to those bases, i.e. 0 pads per half.
+ * Appends one arm record and does not erase the page.
  * Requires a committed fill.
  */
 lt_ret_t se_nv_arm_otp_cursors(uint16_t base_encrypt, uint16_t base_decrypt);
@@ -132,8 +132,8 @@ lt_ret_t se_nv_arm_otp_cursors(uint16_t base_encrypt, uint16_t base_decrypt);
 lt_ret_t se_nv_get_otp_bases(uint16_t *base_encrypt, uint16_t *base_decrypt);
 
 /**
- * Append one cursor journal record (must already have fill + armed OTP).
- * A full journal folds into the cold record instead of appending.
+ * Append one cursor record (must already have fill + armed OTP).
+ * Folds the tail when the record would leave fewer than 1024 bytes free.
  */
 lt_ret_t se_nv_set_cursor(se_nv_otp_dir_t dir, uint16_t cursor);
 
@@ -148,9 +148,11 @@ lt_ret_t se_nv_set_otp_ends(uint16_t end_encrypt, uint16_t end_decrypt);
 
 /**
  * Append a higher TIME floor (sets SE_NV_FLAG_TIME). A value less than or
- * equal to the replayed floor appends nothing. A full journal folds.
+ * equal to the replayed floor appends nothing. @p fold is set for encrypt and
+ * decrypt: the tail folds when this record would leave fewer than 1024 bytes
+ * free. Other callers pass 0 and get LT_FAIL when the record does not fit.
  */
-lt_ret_t se_nv_set_time_floor(uint32_t unix_utc);
+lt_ret_t se_nv_set_time_floor(uint32_t unix_utc, int fold);
 
 /** Persist host pairing key (slot 1–3). Keeps fill / TIME fields. */
 lt_ret_t se_nv_set_pairing(uint8_t slot, const uint8_t priv[SE_NV_PAIRING_KEY_LEN],

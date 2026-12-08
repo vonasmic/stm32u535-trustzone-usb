@@ -401,6 +401,8 @@ int se_tls_arm(uint32_t mode)
     if ((s_state != TLS_ST_IDLE) || (s_mode != 0U)) {
         return -1;
     }
+    /* New attempt: a host time is not durable until this handshake commits. */
+    se_time_arm_begin();
     if (se_auth_active() != 0) {
         return -1;
     }
@@ -1085,6 +1087,8 @@ void se_tls_service_once(void)
         n = wolfSSL_connect(s_ssl);
         se_ram_sample();
         if (n == WOLFSSL_SUCCESS) {
+            se_time_handshake_commit((s_mode == SECURE_TLS_MODE_ENCRYPT) ||
+                                     (s_mode == SECURE_TLS_MODE_DECRYPT));
             if (s_mode != SECURE_TLS_MODE_MANAGE) {
                 int exported = wolfSSL_export_keying_material(s_ssl, s_exporter,
                                                               SE_TROPIC_EXPORTER_LEN,

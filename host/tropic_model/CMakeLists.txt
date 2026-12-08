@@ -192,6 +192,19 @@ add_model_test(test_l_end_cursor test_l_end_cursor.c)
 add_model_test(test_m_nv_journal test_m_nv_journal.c)
 add_model_test(brick_lab      brick_lab.c)
 
+# RAM clock vs NV floor. Stubs se_nv; does not start the Tropic model.
+add_executable(test_time_floor
+    test_time_floor.c
+    ${PATH_SECURE_CORE}/Src/wc_port_time.c
+)
+target_compile_definitions(test_time_floor PRIVATE SE_HOST_MODEL)
+target_include_directories(test_time_floor BEFORE PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/host_cdc
+    ${PATH_SECURE_CORE}/Inc
+    ${PATH_LIBTROPIC}/include
+)
+add_test(NAME test_time_floor COMMAND test_time_floor)
+
 # Device process: firmware USB/TLS over a PTY (not a CTest).
 add_executable(se_host
     se_host_main.c
