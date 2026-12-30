@@ -6,13 +6,14 @@
  * The arena workspace holds 16 KiB credentials plus an optional spare DER.
  */
 #include "se_ram.h"
+#include "se_device_id.h"
 #include "se_nv.h"
 #include "se_creds.h"
 #include "se_tropic_port.h"
 #include <string.h>
 #include <wolfssl/wolfcrypt/memory.h>
 
-_Static_assert(SE_DER_SCRATCH_SIZE >= 6016u, "DER scratch must hold expanded ML-DSA-65 PKCS#8");
+_Static_assert(SE_DER_SCRATCH_SIZE >= SE_DEVICE_ID_PRIV_DER_MIN, "DER scratch must hold expanded ML-DSA-65 PKCS#8");
 _Static_assert(SE_DER_SCRATCH_SIZE >= SE_CREDS_DER_MAX, "DER scratch must hold a cert");
 
 static uint8_t s_der_scratch[SE_DER_SCRATCH_SIZE];

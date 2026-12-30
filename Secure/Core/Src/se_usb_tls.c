@@ -268,15 +268,7 @@ int se_usb_tls_rx_push(const uint8_t *data, uint32_t len)
     if (s_active == 0U) {
         return -1;
     }
-    if (s_rx.overflow != 0U) {
-        return -1;
-    }
     return rx_write(data, len);
-}
-
-uint32_t se_usb_tls_rx_count(void)
-{
-    return s_rx.count;
 }
 
 int se_usb_tls_rx_take(uint8_t *out, uint32_t max)
@@ -285,11 +277,6 @@ int se_usb_tls_rx_take(uint8_t *out, uint32_t max)
         return 0;
     }
     return rx_read(out, (int)max);
-}
-
-uint8_t se_usb_tls_rx_overflow(void)
-{
-    return s_rx.overflow;
 }
 
 int se_usb_tls_tx_pop(uint8_t *out, uint32_t max, uint32_t *out_len, uint8_t *out_type)
@@ -327,11 +314,6 @@ int se_usb_debug_puts(const char *msg)
     return usb_ascii_line(msg);
 }
 
-void se_usb_failed(void)
-{
-    (void)usb_ascii_line("failed");
-}
-
 int se_tls_embed_recv(WOLFSSL *ssl, char *buf, int sz, void *ctx)
 {
     int got;
@@ -341,9 +323,6 @@ int se_tls_embed_recv(WOLFSSL *ssl, char *buf, int sz, void *ctx)
 
     if (buf == NULL || sz <= 0) {
         return WOLFSSL_CBIO_ERR_GENERAL;
-    }
-    if (s_rx.overflow != 0U) {
-        return WOLFSSL_CBIO_ERR_CONN_RST;
     }
     if (s_active == 0U || s_dtr == 0U) {
         return WOLFSSL_CBIO_ERR_CONN_RST;
@@ -390,12 +369,6 @@ int se_tls_embed_send(WOLFSSL *ssl, char *buf, int sz, void *ctx)
 
 void se_usb_tls_service_once(void)
 {
-    if (s_rx.overflow != 0U) {
-        se_tls_die = 4U;
-        se_tls_abort();
-        link_reset_flags();
-        return;
-    }
     if ((s_active == 0U) || (s_dtr == 0U)) {
         return;
     }

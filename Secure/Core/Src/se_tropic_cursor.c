@@ -10,7 +10,6 @@
 #include <string.h>
 #include <wolfssl/wolfcrypt/memory.h>
 
-static uint8_t s_kem_ct[SE_TROPIC_KEM_CT_LEN];
 static uint8_t s_qkd_wiped;
 /* RAM end (write) cursors during ingest; persisted once at FINISH. */
 static uint16_t s_end_encrypt;
@@ -274,14 +273,6 @@ lt_ret_t se_tropic_qkd_end_get(lt_handle_t *h, se_nv_otp_dir_t dir, uint16_t *en
     return LT_OK;
 }
 
-lt_ret_t se_tropic_qkd_cursor_init(lt_handle_t *h, se_nv_otp_dir_t dir, uint16_t start_slot)
-{
-    if ((h == NULL) || (se_tropic_otp_dir_ok(dir) == 0) || (se_tropic_slot_is_keystream(start_slot) == 0)) {
-        return LT_PARAM_ERR;
-    }
-    return lt_mcounter_init(h, se_tropic_otp_mcounter(dir), (uint32_t)start_slot);
-}
-
 lt_ret_t se_tropic_qkd_cursor_get(lt_handle_t *h, se_nv_otp_dir_t dir, uint32_t *next_slot)
 {
     uint32_t tropic_raw = 0U;
@@ -450,34 +441,40 @@ static uint32_t nv_cursor_raw(uint16_t cur)
                                                              : (uint32_t)cur;
 }
 
+static lt_ret_t mcounter_matches(lt_handle_t *h, enum lt_mcounter_index_t index, uint32_t expect)
+{
+    uint32_t raw = 0U;
+    lt_ret_t ret = lt_mcounter_get(h, index, &raw);
+
+    if (ret != LT_OK) {
+        return ret;
+    }
+    return (raw == expect) ? LT_OK : SE_TROPIC_LT_TAMPERED;
+}
+
 lt_ret_t se_tropic_nv_counters_match(uint16_t cur_e, uint16_t cur_d,
                                      uint16_t end_e, uint16_t end_d)
 {
     lt_handle_t *h;
-    uint32_t raw = 0U;
     lt_ret_t ret;
 
     if (se_tropic_init_session() != SE_TROPIC_OK) {
         return LT_FAIL;
     }
     h = se_tropic_handle();
-    ret = lt_mcounter_get(h, SE_TROPIC_QKD_MCOUNTER_ENCRYPT, &raw);
-    if ((ret != LT_OK) || (raw != nv_cursor_raw(cur_e))) {
-        return (ret != LT_OK) ? ret : SE_TROPIC_LT_TAMPERED;
+    ret = mcounter_matches(h, SE_TROPIC_QKD_MCOUNTER_ENCRYPT, nv_cursor_raw(cur_e));
+    if (ret != LT_OK) {
+        return ret;
     }
-    ret = lt_mcounter_get(h, SE_TROPIC_QKD_MCOUNTER_DECRYPT, &raw);
-    if ((ret != LT_OK) || (raw != nv_cursor_raw(cur_d))) {
-        return (ret != LT_OK) ? ret : SE_TROPIC_LT_TAMPERED;
+    ret = mcounter_matches(h, SE_TROPIC_QKD_MCOUNTER_DECRYPT, nv_cursor_raw(cur_d));
+    if (ret != LT_OK) {
+        return ret;
     }
-    ret = lt_mcounter_get(h, SE_TROPIC_QKD_MCOUNTER_END_ENCRYPT, &raw);
-    if ((ret != LT_OK) || (raw != (uint32_t)end_e)) {
-        return (ret != LT_OK) ? ret : SE_TROPIC_LT_TAMPERED;
+    ret = mcounter_matches(h, SE_TROPIC_QKD_MCOUNTER_END_ENCRYPT, (uint32_t)end_e);
+    if (ret != LT_OK) {
+        return ret;
     }
-    ret = lt_mcounter_get(h, SE_TROPIC_QKD_MCOUNTER_END_DECRYPT, &raw);
-    if ((ret != LT_OK) || (raw != (uint32_t)end_d)) {
-        return (ret != LT_OK) ? ret : SE_TROPIC_LT_TAMPERED;
-    }
-    return LT_OK;
+    return mcounter_matches(h, SE_TROPIC_QKD_MCOUNTER_END_DECRYPT, (uint32_t)end_d);
 }
 
 lt_ret_t se_tropic_qkd_store(lt_handle_t *h, uint16_t slot, const uint8_t *image,

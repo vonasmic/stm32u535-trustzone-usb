@@ -16,12 +16,11 @@ extern "C" {
 
 #define SE_AUTH_OK   0u
 #define SE_AUTH_ERR  1u
-#define SE_AUTH_BUSY 2u
 
 int se_auth_active(void);
 void se_auth_abort(void);
 
-/** Arm USB ingest of the OWNER SET blob. Refuses if owner is already set. */
+/** Arm USB ingest of the OWNER SET blob. Refuses if an owner record and a device seed both exist. */
 uint32_t se_auth_begin_owner(void);
 
 /** Drain USB RX and run OWNER SET when the frame is complete. */

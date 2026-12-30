@@ -64,6 +64,7 @@ static void pairing_creds_load(void)
     ret = se_nv_get_pairing(&slot, priv, pub);
     if (ret != LT_OK) {
         wc_ForceZero(priv, sizeof(priv));
+        wc_ForceZero(pub, sizeof(pub));
         return;
     }
     s_pkey_slot = slot;
@@ -97,30 +98,6 @@ static lt_pkey_index_t session_slot(void)
 void se_tropic_hw_init(void)
 {
     se_tropic_port_hw_init();
-}
-
-void se_tropic_log_hex(const char *label, const uint8_t *data, uint32_t len)
-{
-    char line[96];
-    uint32_t i;
-    uint32_t pos = 0U;
-
-    if (label != NULL) {
-    }
-    if (data == NULL) {
-        return;
-    }
-    for (i = 0U; i < len; i++) {
-        if (pos + 3U >= sizeof(line)) {
-            line[pos] = '\0';
-            pos = 0U;
-        }
-        line[pos++] = (char)("0123456789abcdef"[(data[i] >> 4) & 0x0FU]);
-        line[pos++] = (char)("0123456789abcdef"[data[i] & 0x0FU]);
-    }
-    if (pos > 0U) {
-        line[pos] = '\0';
-    }
 }
 
 uint32_t se_tropic_init_session(void)
@@ -212,13 +189,6 @@ uint32_t se_tropic_ping(void)
     return SE_TROPIC_OK;
 }
 
-static void se_tropic_info_cert_store(void)
-{
-    struct lt_cert_store_t store;
-
-    (void)cert_store_read(&store);
-}
-
 uint32_t se_tropic_info(void)
 {
     struct lt_chip_id_t chip_id;
@@ -234,7 +204,6 @@ uint32_t se_tropic_info(void)
     if (ret != LT_OK) {
         return SE_TROPIC_ERR;
     }
-    se_tropic_port_print_chip_id(&chip_id);
 
     ret = lt_get_info_riscv_fw_ver(&s_lt, riscv_ver);
     if (ret == LT_OK) {
@@ -246,7 +215,6 @@ uint32_t se_tropic_info(void)
         se_tropic_log("TROPIC spect fw ok");
     }
 
-    se_tropic_info_cert_store();
     return SE_TROPIC_OK;
 }
 
@@ -307,13 +275,6 @@ uint32_t se_tropic_otp_left(uint32_t out_quotas[4])
     out_quotas[2] = dec;
     out_quotas[3] = dec_cap;
     return SE_TROPIC_OK;
-}
-
-uint32_t se_tropic_otp_left_dump(void)
-{
-    uint32_t q[4];
-
-    return se_tropic_otp_left(q);
 }
 
 uint32_t se_tropic_pub_read(uint8_t *out_xy64)
@@ -401,11 +362,6 @@ uint32_t se_tropic_sign_hash(const uint8_t hash32[32], uint8_t rs64[64])
     return SE_TROPIC_OK;
 }
 
-uint32_t se_tropic_session_sign(const uint8_t hash32[32], uint8_t rs64[64])
-{
-    return se_tropic_sign_hash(hash32, rs64);
-}
-
 uint32_t se_create_pairing_key_to_tropic(uint8_t slot)
 {
     uint8_t priv[TR01_SHIPRIV_LEN];
@@ -415,6 +371,21 @@ uint32_t se_create_pairing_key_to_tropic(uint8_t slot)
 
     if (pairing_slot_ok(slot) == 0) {
         return SE_TROPIC_ERR;
+    }
+    {
+        uint8_t have_slot = 0U;
+        uint8_t have_priv[TR01_SHIPRIV_LEN];
+        uint8_t have_pub[TR01_SHIPUB_LEN];
+        lt_ret_t nv = se_nv_get_pairing(&have_slot, have_priv, have_pub);
+
+        wc_ForceZero(have_priv, sizeof(have_priv));
+        wc_ForceZero(have_pub, sizeof(have_pub));
+        if (nv == LT_OK) {
+            return SE_TROPIC_PAIRING_PRESENT;
+        }
+        if (nv != LT_FAIL) {
+            return SE_TROPIC_ERR;
+        }
     }
     if (se_tropic_init_session() != SE_TROPIC_OK) {
         return SE_TROPIC_ERR;
@@ -459,6 +430,11 @@ uint32_t se_create_pairing_key_to_tropic(uint8_t slot)
 
     ret = lt_pairing_key_invalidate(&s_lt, TR01_PAIRING_KEY_SLOT_INDEX_0);
     if (ret != LT_OK) {
+        /* NV already holds the new pairing key. Retry L3 with that key. */
+        se_tropic_deinit_session();
+        if (se_tropic_init_session() == SE_TROPIC_OK) {
+            return SE_TROPIC_OK;
+        }
         return SE_TROPIC_ERR;
     }
 
@@ -540,6 +516,8 @@ uint32_t se_tropic_pairing_load(uint8_t slot, const uint8_t priv[32], const uint
 
     ret = se_nv_set_pairing(slot, priv, pub);
     if (ret != LT_OK) {
+        se_tropic_deinit_session();
+        se_tropic_pairing_unload();
         return SE_TROPIC_ERR;
     }
     return SE_TROPIC_OK;
@@ -578,7 +556,7 @@ uint32_t se_tropic_user_wipe(void)
             return SE_TROPIC_ERR;
         }
     }
-    /* Same boot: NV clear alone still left TROPIC KEM PUB serving this cache. */
+    /* Otherwise TROPIC KEM PUB can still return this cached key. */
     se_tropic_mlkem_forget();
     return SE_TROPIC_OK;
 }
@@ -586,19 +564,27 @@ uint32_t se_tropic_user_wipe(void)
 uint32_t se_tropic_enroll_wipe(void)
 {
     lt_ret_t ret;
+    lt_ret_t first;
 
     if (se_tropic_init_session() != SE_TROPIC_OK) {
         return SE_TROPIC_ERR;
     }
-    (void)lt_r_mem_data_erase(&s_lt, SE_TROPIC_MLKEM_SEED_SLOT);
-    (void)lt_r_mem_data_erase(&s_lt, SE_TROPIC_PIN_NVM_SLOT);
+    /* Erasing an empty R-MEM slot returns LT_OK. */
+    first = lt_r_mem_data_erase(&s_lt, SE_TROPIC_MLKEM_SEED_SLOT);
+    ret = lt_r_mem_data_erase(&s_lt, SE_TROPIC_PIN_NVM_SLOT);
+    if (first == LT_OK) {
+        first = ret;
+    }
     if (se_tropic_slot_occupied() != 0U) {
         ret = lt_ecc_key_erase(&s_lt, SE_TROPIC_ECC_SLOT);
-        if (ret != LT_OK) {
-            se_tropic_die = (int)ret;
-            return SE_TROPIC_ERR;
+        if (first == LT_OK) {
+            first = ret;
         }
     }
     se_tropic_mlkem_forget();
+    if (first != LT_OK) {
+        se_tropic_die = (int)first;
+        return SE_TROPIC_ERR;
+    }
     return SE_TROPIC_OK;
 }

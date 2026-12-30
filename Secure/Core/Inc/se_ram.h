@@ -19,8 +19,8 @@
  *   se_xmallo_fail_why   1 no hole on the free list, 2 bad pointer,
  *                        3 bad block size, 4 a hole exists but is not linked
  *   se_mem_fail_free_main, se_mem_fail_caller  same hole and the caller then
- * `se_heap_used` / `se_heap_free` still sample the newlib break, which this
- * firmware no longer grows.
+ * `se_heap_used` / `se_heap_free` sample the newlib break. The firmware uses
+ * the fixed arena instead and does not grow the newlib heap.
  */
 #ifndef SE_RAM_H
 #define SE_RAM_H

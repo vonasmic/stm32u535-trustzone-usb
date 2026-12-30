@@ -17,40 +17,16 @@
 #include "se_le.h"
 #include "se_owner.h"
 #include "host_fw_mlkem.h"
+#include "sae_qkd.h"
 #include "libtropic.h"
 #include <string.h>
 #include <wolfssl/wolfcrypt/dilithium.h>
 #include <wolfssl/wolfcrypt/random.h>
-#include <wolfssl/wolfcrypt/wc_mlkem.h>
 
 #define PAD_PLAIN 64u
 #define CHUNK_SIZE 509u
 
 static uint8_t s_blob[16384];
-
-static lt_ret_t sae_encapsulate(const uint8_t pk[SE_TROPIC_MLKEM_PK_LEN],
-                                uint8_t ct[SE_TROPIC_KEM_CT_LEN],
-                                uint8_t ss[SE_TROPIC_MLKEM_SS_LEN], uint8_t seed)
-{
-    MlKemKey kem;
-    uint8_t rand[32];
-    unsigned int i;
-    int ret;
-
-    for (i = 0U; i < sizeof(rand); i++) {
-        rand[i] = (uint8_t)(seed + (uint8_t)i);
-    }
-    ret = wc_MlKemKey_Init(&kem, WC_ML_KEM_768, NULL, INVALID_DEVID);
-    if (ret != 0) {
-        return LT_CRYPTO_ERR;
-    }
-    ret = wc_MlKemKey_DecodePublicKey(&kem, pk, SE_TROPIC_MLKEM_PK_LEN);
-    if (ret == 0) {
-        ret = wc_MlKemKey_EncapsulateWithRandom(&kem, ct, ss, rand, (int)sizeof(rand));
-    }
-    wc_MlKemKey_Free(&kem);
-    return (ret == 0) ? LT_OK : LT_CRYPTO_ERR;
-}
 
 static lt_ret_t seal_pad(const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN],
                          const uint8_t fill_id[SE_NV_FILL_ID_LEN], uint16_t slot_index,
@@ -157,7 +133,6 @@ int main(void)
     uint8_t owner_pub[SE_NV_OWNER_SPKI_MAX];
     word32 owner_pub_len = (word32)sizeof(owner_pub);
     const uint8_t pin[] = {'9', '8', '7', '6', '5', '4', '3', '2'};
-    const uint8_t add[] = {0xde, 0xad};
     uint8_t pk[SE_TROPIC_MLKEM_PK_LEN];
     uint8_t msg[16];
     uint8_t out[16];
@@ -191,7 +166,7 @@ int main(void)
     TEST_ASSERT_EQ(se_owner_set((const uint8_t *)"password1", 9U, owner_pub, (uint16_t)owner_pub_len),
                    LT_OK, "OWNER SET");
 
-    ret = se_tropic_mlkem_provision(h, pin, sizeof(pin), add, sizeof(add), pk, sizeof(pk), &pk_len);
+    ret = se_tropic_mlkem_provision(h, pin, sizeof(pin), pk, sizeof(pk), &pk_len);
     TEST_ASSERT_EQ(ret, LT_OK, "mlkem provision");
     (void)memcpy(host_fw_mlkem_pk, pk, sizeof(pk));
     host_fw_mlkem_pk_len = SE_TROPIC_MLKEM_PK_LEN;
@@ -224,14 +199,14 @@ int main(void)
 
     /* --- Consume encrypt until exhausted: EXHAUSTED, never a generic fail --- */
     for (i = 0; i < 3; i++) {
-        ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+        ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                    SE_NV_OTP_ENCRYPT, NULL, 0U, &slot_used);
         TEST_ASSERT_EQ(ret, LT_OK, "encrypt written pad");
         TEST_ASSERT_EQ(slot_used, (uint16_t)(base_e + (uint16_t)i), "encrypt pad in order");
     }
     TEST_ASSERT_EQ(se_tropic_otp_bytes_remaining(h, SE_NV_OTP_ENCRYPT, &left), LT_OK, "enc left");
     TEST_ASSERT_EQ(left, 0U, "enc left 0 at end");
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                SE_NV_OTP_ENCRYPT, NULL, 0U, &slot_used);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_OTP_EXHAUSTED, "start == end -> EXHAUSTED");
     ret = se_tropic_qkd_cursor_get(h, SE_NV_OTP_ENCRYPT, &raw);
@@ -243,12 +218,12 @@ int main(void)
 
     /* --- The other half is independent --- */
     req[0] = SE_TROPIC_PAD_HALF; /* logical index of the first decrypt pad */
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                SE_NV_OTP_DECRYPT, req, 1U, &slot_used);
     TEST_ASSERT_EQ(ret, LT_OK, "decrypt works with exhausted encrypt half");
     TEST_ASSERT_EQ(slot_used, base_d, "decrypt from its base");
     req[0] = (uint16_t)(SE_TROPIC_PAD_HALF + 1U);
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                SE_NV_OTP_DECRYPT, req, 1U, &slot_used);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_OTP_EXHAUSTED, "decrypt past end -> EXHAUSTED");
 
@@ -258,10 +233,10 @@ int main(void)
     TEST_ASSERT_EQ(left, 0U, "dec left 0");
     TEST_ASSERT_EQ(cap, 0U, "dec written 0");
     req[0] = SE_TROPIC_PAD_HALF;
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                SE_NV_OTP_DECRYPT, req, 1U, &slot_used);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_OTP_EXHAUSTED, "empty decrypt half -> EXHAUSTED");
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                SE_NV_OTP_ENCRYPT, NULL, 0U, &slot_used);
     TEST_ASSERT_EQ(ret, LT_OK, "encrypt works with empty decrypt half");
 
@@ -272,7 +247,7 @@ int main(void)
                    "end mismatch is TAMPERED");
     TEST_ASSERT_EQ(se_tropic_otp_bytes_quota(h, SE_NV_OTP_ENCRYPT, &left, &cap), SE_TROPIC_LT_TAMPERED,
                    "quota TAMPERED");
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                SE_NV_OTP_ENCRYPT, NULL, 0U, &slot_used);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_TAMPERED, "encrypt TAMPERED");
     TEST_ASSERT_EQ(lt_mcounter_init(h, SE_TROPIC_QKD_MCOUNTER_END_DECRYPT, (uint32_t)(base_d + 1U)),

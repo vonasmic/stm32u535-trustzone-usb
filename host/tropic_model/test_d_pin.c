@@ -16,7 +16,6 @@ int main(void)
     uint8_t final_check[SE_TROPIC_PIN_HMAC_LEN];
     const uint8_t pin[] = {'1', '2', '3', '4', '5', '6', '7', '8'};
     const uint8_t pin_wrong[] = {'1', '2', '3', '4', '5', '6', '7', '9'};
-    const uint8_t add[] = {0x11, 0x22, 0x33, 0x44};
     lt_ret_t ret;
     uint32_t st;
     int i;
@@ -39,29 +38,29 @@ int main(void)
     ret = lt_random_value_get(h, master, sizeof(master));
     TEST_ASSERT_EQ(ret, LT_OK, "random master_secret");
 
-    ret = se_tropic_pin_setup(h, master, pin, sizeof(pin), add, sizeof(add), final_setup);
+    ret = se_tropic_pin_setup(h, master, pin, sizeof(pin), final_setup);
     TEST_ASSERT_EQ(ret, LT_OK, "pin_setup");
 
-    ret = se_tropic_pin_check(h, pin, sizeof(pin), add, sizeof(add), final_check);
+    ret = se_tropic_pin_check(h, pin, sizeof(pin), final_check);
     TEST_ASSERT_EQ(ret, LT_OK, "correct PIN right after setup");
     TEST_ASSERT(memcmp(final_setup, final_check, sizeof(final_setup)) == 0, "final_key matches");
 
-    ret = se_tropic_pin_check(h, pin_wrong, sizeof(pin_wrong), add, sizeof(add), final_check);
+    ret = se_tropic_pin_check(h, pin_wrong, sizeof(pin_wrong), final_check);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_PIN_FAIL, "wrong PIN fails");
     {
         uint8_t zeros[SE_TROPIC_PIN_HMAC_LEN] = {0};
         TEST_ASSERT(memcmp(final_check, zeros, sizeof(zeros)) == 0, "final_key wiped on fail");
     }
 
-    ret = se_tropic_pin_check(h, pin, sizeof(pin), add, sizeof(add), final_check);
+    ret = se_tropic_pin_check(h, pin, sizeof(pin), final_check);
     TEST_ASSERT_EQ(ret, LT_OK, "correct PIN after one wrong");
     TEST_ASSERT(memcmp(final_setup, final_check, sizeof(final_setup)) == 0, "final_key matches again");
 
     for (i = 0; i < (int)SE_TROPIC_PIN_ROUNDS; i++) {
-        ret = se_tropic_pin_check(h, pin_wrong, sizeof(pin_wrong), add, sizeof(add), final_check);
+        ret = se_tropic_pin_check(h, pin_wrong, sizeof(pin_wrong), final_check);
         TEST_ASSERT_EQ(ret, SE_TROPIC_LT_PIN_FAIL, "wrong PIN consumes attempt");
     }
-    ret = se_tropic_pin_check(h, pin, sizeof(pin), add, sizeof(add), final_check);
+    ret = se_tropic_pin_check(h, pin, sizeof(pin), final_check);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_PIN_FAIL, "correct PIN fails after exhaustion");
 
     se_tropic_deinit_session();

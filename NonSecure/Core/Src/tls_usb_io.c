@@ -459,6 +459,7 @@ static void cmd_client_hash(char *args)
     ns_log_hex(h, 48U);
 }
 
+/** Outputs only the raw ML-DSA-65 public key, not a CSR. */
 static void cmd_client_csr(char *args)
 {
     (void)args;
@@ -529,7 +530,7 @@ static void dispatch_command_payload(const uint8_t *data, uint32_t len)
     if (n == 0U) {
         return;
     }
-    /* A new TLS verb aborts the leftover session instead of waiting for it. */
+    /* A new TLS verb bypasses the queue and aborts the leftover session. */
     if ((pipe_armed() != 0) && (command_arms_tls(line) == 0)) {
         queue_command(line);
         return;
@@ -830,16 +831,6 @@ void tls_usb_cdc_parameter_change(UX_SLAVE_CLASS_CDC_ACM *cdc)
         frame_reset();
         (void)SECURE_UsbEvent_nsc_call(SECURE_USB_EVT_DTR_OFF);
     }
-}
-
-int tls_usb_dtr_asserted(void)
-{
-    return (int)s_dtr;
-}
-
-int tls_usb_connected(void)
-{
-    return (s_cdc != NULL && s_active != 0U) ? 1 : 0;
 }
 
 void tls_usb_poll(void)

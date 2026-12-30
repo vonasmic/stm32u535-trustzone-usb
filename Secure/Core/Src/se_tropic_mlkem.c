@@ -132,8 +132,7 @@ static lt_ret_t mlkem_check_pk(const uint8_t *pk, uint16_t pk_len)
 }
 
 lt_ret_t se_tropic_mlkem_provision(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len,
-                                   const uint8_t *add, uint8_t add_len, uint8_t *pk_out,
-                                   uint16_t pk_max, uint16_t *pk_len)
+                                   uint8_t *pk_out, uint16_t pk_max, uint16_t *pk_len)
 {
     uint8_t master[SE_TROPIC_PIN_HMAC_LEN];
     uint8_t seed[SE_TROPIC_MLKEM_SEED_LEN];
@@ -161,7 +160,7 @@ lt_ret_t se_tropic_mlkem_provision(lt_handle_t *h, const uint8_t *pin, uint8_t p
         goto exit;
     }
 
-    ret = se_tropic_pin_setup(h, master, pin, pin_len, add, add_len, final_key);
+    ret = se_tropic_pin_setup(h, master, pin, pin_len, final_key);
     if (ret != LT_OK) {
         goto exit;
     }
@@ -239,34 +238,6 @@ uint32_t se_tropic_mlkem_pub_read(uint8_t *pk, uint16_t pk_max, uint16_t *pk_len
     return SE_TROPIC_OK;
 }
 
-uint32_t se_tropic_mlkem_pub_recover(const uint8_t *pin, uint8_t pin_len, const uint8_t *add,
-                                     uint8_t add_len)
-{
-    lt_handle_t *h;
-    lt_ret_t ret;
-
-    if ((pin == NULL) || (pin_len < SE_TROPIC_PIN_SIZE_MIN) || (pin_len > SE_TROPIC_PIN_SIZE_MAX)) {
-        return SE_TROPIC_ERR;
-    }
-    if (se_tropic_init_session() != SE_TROPIC_OK) {
-        return SE_TROPIC_ERR;
-    }
-    h = se_tropic_handle();
-    if (h == NULL) {
-        return SE_TROPIC_ERR;
-    }
-
-    ret = se_tropic_mlkem_key_open(h, pin, pin_len, add, add_len);
-    se_tropic_mlkem_key_close();
-    if (ret == SE_TROPIC_LT_TAMPERED) {
-        return SE_TROPIC_TAMPERED;
-    }
-    if (ret != LT_OK) {
-        return SE_TROPIC_ERR;
-    }
-    return SE_TROPIC_OK;
-}
-
 uint32_t se_tropic_kem_init_probe(void)
 {
     lt_handle_t *h;
@@ -293,8 +264,7 @@ uint32_t se_tropic_kem_init_probe(void)
     return SE_TROPIC_OK;
 }
 
-uint32_t se_tropic_kem_init_confirm(const uint8_t *pin, uint8_t pin_len, const uint8_t *add,
-                                    uint8_t add_len)
+uint32_t se_tropic_kem_init_confirm(const uint8_t *pin, uint8_t pin_len)
 {
     lt_handle_t *h;
     uint16_t pk_len = 0U;
@@ -311,7 +281,7 @@ uint32_t se_tropic_kem_init_confirm(const uint8_t *pin, uint8_t pin_len, const u
         return SE_TROPIC_ERR;
     }
 
-    ret = se_tropic_mlkem_provision(h, pin, pin_len, add, add_len, s_pk_cache,
+    ret = se_tropic_mlkem_provision(h, pin, pin_len, s_pk_cache,
                                    (uint16_t)sizeof(s_pk_cache), &pk_len);
     if (ret != LT_OK) {
         return SE_TROPIC_ERR;
@@ -320,16 +290,7 @@ uint32_t se_tropic_kem_init_confirm(const uint8_t *pin, uint8_t pin_len, const u
     return SE_TROPIC_OK;
 }
 
-uint32_t se_tropic_kem_pub_dump(void)
-{
-    uint8_t pk[SE_TROPIC_MLKEM_PK_LEN];
-    uint16_t pk_len = 0U;
-
-    return se_tropic_mlkem_pub_read(pk, sizeof(pk), &pk_len);
-}
-
-lt_ret_t se_tropic_mlkem_key_open(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len,
-                                  const uint8_t *add, uint8_t add_len)
+lt_ret_t se_tropic_mlkem_key_open(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len)
 {
     uint8_t final_key[SE_TROPIC_PIN_HMAC_LEN];
     uint8_t kek[32];
@@ -342,7 +303,7 @@ lt_ret_t se_tropic_mlkem_key_open(lt_handle_t *h, const uint8_t *pin, uint8_t pi
         se_tropic_mlkem_key_close();
     }
 
-    ret = se_tropic_pin_check(h, pin, pin_len, add, add_len, final_key);
+    ret = se_tropic_pin_check(h, pin, pin_len, final_key);
     if (ret != LT_OK) {
         return ret;
     }

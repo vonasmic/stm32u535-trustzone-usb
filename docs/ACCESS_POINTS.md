@@ -94,8 +94,9 @@ One request per session: `u8 cmd | u8 pin_len | pin | u16le body_len | body`. PI
 | 5 | CREDS SAE | Replaces the SAE CA on flash pages 20–21 | **High.** Chooses who `PROVISION` trusts |
 | 6 | INSERT SIGNED CSR | Device cert, must match the on-chip ML-DSA key | High |
 | 7 | OWNER REPLACE | New owner SPKI if the reset password matches. Pairing key survives; pads and creds do not | **High** |
-| 8 | PAIRING | X25519 in slot 1–3, factory SH0 burned, private key returned **once** on this TLS session | **High.** Irreversible on silicon |
-| 9 | PAIRING LOAD | Restores an exported pairing private key into NV. No Tropic write | **High.** Reopens L3 after reflash |
+| 8 | PAIRING | X25519 in slot 1–3, factory SH0 burned, private key stays in NV | **High.** Irreversible on silicon. Refused if NV already has a pairing key |
+| 9 | PAIRING LOAD | Unwraps a password-protected pairing blob into NV. No Tropic write | **High.** Reopens L3 after reflash |
+| 10 | PAIRING EXPORT | Returns the pairing key only as a password-wrapped blob | **High.** Required before a reflash; without it L3 pairing is lost |
 
 ---
 

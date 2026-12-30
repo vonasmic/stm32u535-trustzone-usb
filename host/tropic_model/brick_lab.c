@@ -24,7 +24,7 @@ int main(void)
         return 1;
     }
 
-    printf("=== F: brick lab (MODEL ONLY) ===\n");
+    printf("=== Brick lab (MODEL ONLY) ===\n");
     st = se_tropic_init_session();
     TEST_ASSERT_EQ(st, SE_TROPIC_OK, "init_session");
     h = se_tropic_handle();
@@ -64,6 +64,6 @@ int main(void)
     printf("session after invalidate failed as expected\n");
 
     host_crypto_deinit();
-    printf("PASS F (restart model before other tests)\n");
+    printf("PASS brick_lab (restart model before other tests)\n");
     return 0;
 }

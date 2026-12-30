@@ -7,7 +7,7 @@
 
 #include <stdint.h>
 
-/** 1 after NonSecure applied a valid Unix time via SECURE_SetUnixTime_nsc_call. */
+/** 1 after NonSecure applied a valid Unix time via SECURE_TlsStart_nsc_call. */
 int se_time_is_synced(void);
 
 /**

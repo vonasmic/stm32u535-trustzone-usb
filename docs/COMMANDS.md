@@ -40,7 +40,7 @@ Clock + TLS arm happen together on `PROVISION` / `ENCRYPT` / `DECRYPT` / `MANAGE
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `PROVISION` / `ENCRYPT` / `DECRYPT` / `MANAGE`                                            | **Never** — PIN (when used) is only inside TLS                                                         |
 | `HELP` / `PING` / `INFO` / `PUB` / `CLIENT HASH` / `CLIENT CSR` / `KEM PUB` / `PEER LIST` / `TROPIC PAD LEN` | Unsigned, read-only                                                                                    |
-| MANAGE KEYGEN / KEM INIT / PEER ADD / REMOVE / CREDS / OWNER REPLACE / PAIRING / PAIRING LOAD | Unsigned request over owner-pinned TLS. PIN only on KEM INIT. **No ML-DSA.** |
+| MANAGE KEYGEN / KEM INIT / PEER ADD / REMOVE / CREDS / OWNER REPLACE / PAIRING / PAIRING EXPORT / PAIRING LOAD | Unsigned request over owner-pinned TLS. PIN only on KEM INIT. **No ML-DSA.** |
 | `OWNER SET`                                                                               | Unsigned USB blob (password + SPKI + optional SAE CA). First-wins: refused once the owner and the device ML-DSA key exist. If key generation failed, a retry keeps the stored owner and password and installs the SAE CA from the blob. Device ML-DSA is generated on-chip. |
 
 
@@ -54,7 +54,7 @@ MANAGE TLS request (one per session, unsigned). Commands and bodies: **[MANAGE c
 u8 cmd | u8 pin_len | pin[pin_len] | u16le body_len | body[body_len]
 ```
 
-Reply: `u8 status | u16le msg_len | msg` (ASCII, no NUL on the wire, max 160). PIN length is 0 except on KEM INIT.
+Reply: `u8 status | u16le msg_len | msg` (ASCII, no NUL on the wire, max 224). PIN length is 0 except on KEM INIT.
 
 ---
 
@@ -110,8 +110,9 @@ Tropic PIN is only cmd 1 (KEM INIT): **8–16** printable ASCII (`0x20–0x7E`).
 | 5   | CREDS SAE         | SAE CA DER (1–6000 bytes)                                     | `CREDS SAE ok`         |
 | 6   | INSERT SIGNED CSR | `u16le cert_len | cert DER`                                   | `INSERT SIGNED CSR ok` |
 | 7   | OWNER REPLACE     | `u8 old_len | old | u8 new_len | new | u16le spki_len | spki` | `OWNER REPLACE ok`     |
-| 8   | PAIRING           | one byte, slot **1–3**                                        | `PAIRING ok <slot> <64 hex priv> <64 hex pub>` |
-| 9   | PAIRING LOAD      | `u8 slot | 32-byte priv | 32-byte pub`                        | `PAIRING LOAD ok`      |
+| 8   | PAIRING           | one byte, slot **1–3**                                        | `PAIRING ok` |
+| 9   | PAIRING LOAD      | `u8 pw_len | password | blob`                                 | `PAIRING LOAD ok`      |
+| 10  | PAIRING EXPORT    | `u8 pw_len | password`                                        | hex blob (220 chars)   |
 
 
 Unknown `cmd` is status **10**, `bad command`. A non-empty body on KEM INIT or KEYGEN is status **11** (`bad KEM INIT` / `bad KEYGEN`).
@@ -126,15 +127,16 @@ Unknown `cmd` is status **10**, `bad command`. A non-empty body on KEM INIT or K
 | CREDS SAE         | Store the SAE CA DER in FLASH_CREDS.                                                                                                                                                               | **11** `bad CREDS SAE`. **1** `CREDS SAE failed`.                                              |
 | INSERT SIGNED CSR | Cert DER only. Requires the on-chip device SK. The leaf must match the on-chip ML-DSA public key.                                                                                                  | **4** `no device key`. **11** `bad INSERT SIGNED CSR`. **1** `INSERT SIGNED CSR failed`.       |
 | OWNER REPLACE     | **Resets the chip contents.** Needs the current reset password (not the Tropic PIN): **8–64** printable ASCII, same hash as [PIN / owner policy](#pin--owner-policy). Then erases every TROPIC01 user-data slot 0–511 (pads, ML-KEM seed, PIN data), the Tropic ECC key, the device ML-DSA key and device cert, the SAE CA, and the MCU NV record (ML-KEM pk, peers, pad cursors), keeping only the pairing key; finally installs the new password + owner SPKI. Afterwards the chip is like a fresh one with an owner: `OWNER SET` is accepted again (it keeps this owner and regenerates the device key), and INIT LAB / INIT PROD can run. Nothing irreversible (no pairing invalidation). | Wrong current password: **12** `OWNER REPLACE failed`. **11** `bad OWNER REPLACE`.             |
-| PAIRING           | X25519 into pairing slot 1–3. The private key is stored in MCU NV and returned once in the MANAGE reply (UserApp writes `pairing-key.hex`, does not print it). On silicon, factory SH0 invalidation is irreversible. An occupied slot is refused. | **3** `slot occupied`. **11** `bad PAIRING`. **1** `PAIRING failed`. |
-| PAIRING LOAD      | Restore a previously exported host pairing key into MCU NV (no Tropic write). Refused if NV already has a pairing key. After a reflash: `OWNER SET`, then this command. Restores L3 only; pads and device identity stay lost. | **11** `bad PAIRING LOAD`. **1** `pairing present` / `PAIRING LOAD failed`. |
+| PAIRING           | X25519 into pairing slot 1–3. The private key stays in MCU NV. The reply is only `PAIRING ok`. On silicon, factory SH0 invalidation is irreversible. An occupied slot is refused. A second PAIRING is refused while NV already holds a pairing key. Before a reflash you must run PAIRING EXPORT. | **3** `slot occupied`. **11** `bad PAIRING`. **1** `pairing present` / `PAIRING failed`. |
+| PAIRING EXPORT    | Wrap the host pairing key under a dedicated password (8–64 printable ASCII, not the owner password). The token derives an AES-256 key with PBKDF2-HMAC-SHA256 (100000 iterations) and a 16-byte salt, then AES-GCM-wraps a 110-byte blob (version 2). The reply is 220 hex characters. UserApp writes `pairing-key.hex`. Required before a reflash. | **11** `bad PAIRING EXPORT`. **1** `PAIRING EXPORT failed`. |
+| PAIRING LOAD      | Unwrap a 110-byte PAIRING EXPORT blob inside the token and restore the pairing key into MCU NV (no Tropic write). Body is password plus blob. Refused if NV already has a pairing key. After a reflash: `OWNER SET`, then this command. Restores L3 only; pads and device identity stay lost. | **11** `bad PAIRING LOAD`. **1** `pairing present` / `PAIRING LOAD failed`. |
 
 
 
 
 ### Reply status
 
-`msg` is the device string (max 160). USB never prints these codes.
+`msg` is the device string (max 224). USB never prints these codes.
 
 
 | Status | Name           | Typical `msg`                 |
@@ -204,7 +206,7 @@ PEER ADD/REMOVE use MANAGE TLS application data, not the ASCII line. Bodies are 
 | `TROPIC PAD LEN`    | —          | Decimal chip plaintext pad ceiling (`slot size − 29`) |
 
 
-Unknown USB lines: `failed`. NSC Tropic results are only ok / err (plus empty for unoccupied PUB / KEM PUB). KEM INIT, KEYGEN, PAIRING, and PAIRING LOAD run as MANAGE cmds 1, 2, 8, and 9 — see [MANAGE commands](#manage-commands).
+Unknown USB lines: `failed`. NSC Tropic results are only ok / err (plus empty for unoccupied PUB / KEM PUB). KEM INIT, KEYGEN, PAIRING, PAIRING LOAD, and PAIRING EXPORT run as MANAGE cmds 1, 2, 8, 9, and 10 — see [MANAGE commands](#manage-commands).
 
 ---
 

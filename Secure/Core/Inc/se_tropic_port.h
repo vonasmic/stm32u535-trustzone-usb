@@ -30,9 +30,6 @@ uint32_t se_tropic_port_attach(lt_handle_t *h);
  */
 void se_tropic_log(const char *msg);
 
-/** Hex-dump @p data via se_tropic_log (optional @p label line first). */
-void se_tropic_log_hex(const char *label, const uint8_t *data, uint32_t len);
-
 /**
  * Derive or supply the 32-byte device-seal AES key used for R-MEM AEAD,
  * PIN pepper HKDF, and ML-KEM seed-wrap HKDF salt.
@@ -49,23 +46,10 @@ const uint8_t *se_tropic_port_mlkem_pk(void);
 /** Length of se_tropic_port_mlkem_pk(); 0 when not yet enrolled. */
 unsigned int se_tropic_port_mlkem_pk_len(void);
 
-/**
- * Print chip_id.
- */
-void se_tropic_port_print_chip_id(const lt_chip_id_t *chip_id);
-
 #define SE_NV_PAGE_SIZE    8192u
 #define SE_NV_DWK_LEN      32u
 #define SE_NV_REC_OFF      32u
-#define SE_NV_BLOB_OFF     SE_NV_REC_OFF
 #define SE_CREDS_PAGE_SIZE 16384u
-#define SE_DEVICE_ID_LEN   12u
-
-/**
- * Dedicated MCU NV page (Secure flash on device, RAM on host model).
- * Read @p len bytes from the start of the page.
- */
-lt_ret_t se_tropic_port_nv_raw_read(uint8_t *dst, uint16_t len);
 
 /**
  * Erase the NV page and program @p len bytes at the start.
@@ -97,10 +81,6 @@ lt_ret_t se_tropic_port_creds_page_write(const uint8_t src[SE_CREDS_PAGE_SIZE]);
  */
 lt_ret_t se_tropic_port_dwk(uint8_t out[SE_NV_DWK_LEN]);
 
-/** MCU unique id (STM32 UID) or a fixed host-model id. */
-void se_tropic_port_device_id(uint8_t out[SE_DEVICE_ID_LEN]);
-
-/** Fill @p len random bytes (HAL RNG on STM32, getentropy/rand on host). */
 lt_ret_t se_tropic_port_nv_random(uint8_t *out, uint16_t len);
 
 #ifdef __cplusplus

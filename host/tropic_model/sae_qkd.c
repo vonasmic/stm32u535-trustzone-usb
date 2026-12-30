@@ -4,9 +4,56 @@
  */
 #include "sae_qkd.h"
 #include "se_nv.h"
+#include "se_tropic_mlkem.h"
 #include <string.h>
+#include <wolfssl/wolfcrypt/wc_mlkem.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 #include <wolfssl/wolfcrypt/memory.h>
+
+lt_ret_t sae_encapsulate(const uint8_t pk[SE_TROPIC_MLKEM_PK_LEN],
+                         uint8_t ct[SE_TROPIC_KEM_CT_LEN],
+                         uint8_t ss[SE_TROPIC_MLKEM_SS_LEN], uint8_t seed)
+{
+    MlKemKey kem;
+    uint8_t rand[32];
+    unsigned int i;
+    int ret;
+
+    for (i = 0U; i < sizeof(rand); i++) {
+        rand[i] = (uint8_t)(seed + (uint8_t)i);
+    }
+    ret = wc_MlKemKey_Init(&kem, WC_ML_KEM_768, NULL, INVALID_DEVID);
+    if (ret != 0) {
+        return LT_CRYPTO_ERR;
+    }
+    ret = wc_MlKemKey_DecodePublicKey(&kem, pk, SE_TROPIC_MLKEM_PK_LEN);
+    if (ret == 0) {
+        ret = wc_MlKemKey_EncapsulateWithRandom(&kem, ct, ss, rand, (int)sizeof(rand));
+    }
+    wc_MlKemKey_Free(&kem);
+    return (ret == 0) ? LT_OK : LT_CRYPTO_ERR;
+}
+
+lt_ret_t seal_pad_pending(const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN],
+                                 const uint8_t fill_id[SE_NV_FILL_ID_LEN], uint16_t slot_index,
+                                 const uint8_t *plain, uint16_t plain_len,
+                                 const uint8_t nonce[SE_TROPIC_RMEM_NONCE_LEN], uint8_t *image,
+                                 uint16_t *image_len)
+{
+    uint8_t key[SE_TROPIC_RMEM_AES_KEY_LEN];
+    uint8_t binding[2];
+    lt_ret_t ret;
+
+    write_storage_slot_binding(slot_index, binding);
+
+    ret = se_tropic_get_pad_encryption_key(ss, fill_id, slot_index, key);
+    if (ret == LT_OK) {
+        ret = se_tropic_encrypt_storage_blob(key, binding, sizeof(binding), plain, plain_len,
+                                             nonce, image, image_len);
+    }
+    wc_ForceZero(key, sizeof(key));
+    return ret;
+}
 
 lt_ret_t sae_qkd_encrypt_pad_image(const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN], uint16_t slot,
                            const uint8_t *plain, uint16_t plain_len,

@@ -9,7 +9,7 @@ BUILD_DIR="$SCRIPT_DIR/build"
 TESTS=(
   test_a_session test_b_ecc test_c_rmem test_d_pin test_e_mcounter
   test_f_mlkem test_g_ingest test_h_pairing test_i_post_tls test_j_peers
-  test_k_owner test_l_end_cursor brick_lab
+  test_k_owner test_l_end_cursor test_m_nv_journal brick_lab
 )
 
 # Kill leftovers without killing this script
@@ -19,7 +19,7 @@ done
 sleep 1
 
 cd "$BUILD_DIR"
-make -j"$(nproc)" "${TESTS[@]}" se_host
+make -j"$(nproc)" "${TESTS[@]}" test_time_floor se_host
 EC_BUILD=$?
 if [ "$EC_BUILD" -ne 0 ]; then
   echo "BUILD FAIL"
@@ -67,6 +67,16 @@ run_one() {
 }
 
 FAIL=0
+echo "======== test_time_floor ========"
+if ./test_time_floor > run_logs/test_time_floor.log 2>&1; then
+  echo "PASS test_time_floor"
+else
+  EC_TIME=$?
+  echo "FAIL test_time_floor (exit ${EC_TIME})"
+  tail -60 run_logs/test_time_floor.log || true
+  FAIL=1
+fi
+
 for t in "${TESTS[@]}"; do
   run_one "$t" || FAIL=1
 done

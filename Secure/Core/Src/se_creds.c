@@ -8,7 +8,6 @@
 #include "se_tropic_port.h"
 #include "se_ram.h"
 #include <string.h>
-#include <wolfssl/wolfcrypt/memory.h>
 
 #define SE_CREDS_MAGIC 0x53454344u /* SECD */
 

@@ -1,7 +1,7 @@
 /* USER CODE BEGIN Header */
 /**
   ******************************************************************************
-  * @file    Secure/Src/secure_nsc.c
+  * @file    Secure/Core/Src/secure_nsc.c
   * @author  MCD Application Team
   * @brief   This file contains the non-secure callable APIs (secure world)
   ******************************************************************************
@@ -19,74 +19,6 @@
 /* USER CODE END Header */
 
 /* USER CODE BEGIN Non_Secure_CallLib */
-/* Includes ------------------------------------------------------------------*/
-#include "main.h"
 #include "secure_nsc.h"
-#include <arm_cmse.h>
-/** @addtogroup STM32U5xx_HAL_Examples
-
-  * @{
-  */
-
-/** @addtogroup Templates
-  * @{
-  */
-
-/* Global variables ----------------------------------------------------------*/
-void *pSecureFaultCallback = NULL;   /* Pointer to secure fault callback in Non-secure */
-void *pSecureErrorCallback = NULL;   /* Pointer to secure error callback in Non-secure */
-
-/* Private typedef -----------------------------------------------------------*/
-/* Private define ------------------------------------------------------------*/
-/* Private macro -------------------------------------------------------------*/
-/* Private variables ---------------------------------------------------------*/
-/* Private function prototypes -----------------------------------------------*/
-/* Private functions ---------------------------------------------------------*/
-
-/**
-  * @brief  Secure registration of non-secure callback.
-  * @param  CallbackId  callback identifier
-  * @param  func        pointer to non-secure function
-  * @retval None
-  */
-    CMSE_NS_ENTRY void SECURE_RegisterCallback(SECURE_CallbackIDTypeDef CallbackId, void *func)
-    {
-      void *ns_func;
-
-      if (func == NULL) {
-        return;
-      }
-
-      /* Reject Secure / invalid addresses; require readable NS code. */
-      ns_func = cmse_check_address_range(func, sizeof(void *),
-                                         CMSE_NONSECURE | CMSE_MPU_READ);
-      if (ns_func == NULL) {
-        return;
-      }
-
-      /* Clear the address LSB for a NonSecure function pointer (SG/BLXNS safe). */
-      ns_func = cmse_nsfptr_create(ns_func);
-
-      switch (CallbackId)
-      {
-        case SECURE_FAULT_CB_ID:           /* SecureFault Interrupt occurred */
-          pSecureFaultCallback = ns_func;
-          break;
-        case GTZC_ERROR_CB_ID:             /* GTZC Interrupt occurred */
-          pSecureErrorCallback = ns_func;
-          break;
-        default:
-          /* unknown */
-          break;
-      }
-    }
-
-/**
-  * @}
-  */
-
-/**
-  * @}
-  */
 /* USER CODE END Non_Secure_CallLib */
 

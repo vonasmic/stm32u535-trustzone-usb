@@ -88,7 +88,7 @@ static uint32_t tropic_nsc_dump(uint32_t st)
     return SECURE_TROPIC_ERR;
 }
 
-uint32_t CSME_NSE_API SECURE_UsbRx_nsc_call(const uint8_t *buf, uint32_t len)
+uint32_t CMSE_NSE_API SECURE_UsbRx_nsc_call(const uint8_t *buf, uint32_t len)
 {
     if (len > SECURE_USB_PKT_MAX) {
         se_tls_abort();
@@ -114,7 +114,7 @@ uint32_t CSME_NSE_API SECURE_UsbRx_nsc_call(const uint8_t *buf, uint32_t len)
     return SECURE_USB_OK;
 }
 
-uint32_t CSME_NSE_API SECURE_UsbTx_nsc_call(uint8_t *buf, uint32_t max, uint32_t *out_len,
+uint32_t CMSE_NSE_API SECURE_UsbTx_nsc_call(uint8_t *buf, uint32_t max, uint32_t *out_len,
                                               uint32_t *out_type)
 {
     uint8_t *ns_buf;
@@ -162,7 +162,7 @@ uint32_t CSME_NSE_API SECURE_UsbTx_nsc_call(uint8_t *buf, uint32_t max, uint32_t
     return SECURE_USB_OK;
 }
 
-uint32_t CSME_NSE_API SECURE_UsbEvent_nsc_call(uint32_t event)
+uint32_t CMSE_NSE_API SECURE_UsbEvent_nsc_call(uint32_t event)
 {
     switch (event) {
     case SECURE_USB_EVT_ACTIVATE:
@@ -186,7 +186,7 @@ uint32_t CSME_NSE_API SECURE_UsbEvent_nsc_call(uint32_t event)
     return SECURE_USB_OK;
 }
 
-uint32_t CSME_NSE_API SECURE_UsbService_nsc_call(void)
+uint32_t CMSE_NSE_API SECURE_UsbService_nsc_call(void)
 {
     if (se_auth_active() != 0) {
         se_auth_service();
@@ -200,7 +200,7 @@ uint32_t CSME_NSE_API SECURE_UsbService_nsc_call(void)
     return SECURE_USB_OK;
 }
 
-uint32_t CSME_NSE_API SECURE_OwnerBegin_nsc_call(void)
+uint32_t CMSE_NSE_API SECURE_OwnerBegin_nsc_call(void)
 {
     if (se_tls_session_active() != 0) {
         return SECURE_USB_ERR;
@@ -212,7 +212,7 @@ uint32_t CSME_NSE_API SECURE_OwnerBegin_nsc_call(void)
     return (se_auth_begin_owner() == SE_AUTH_OK) ? SECURE_USB_OK : SECURE_USB_ERR;
 }
 
-uint32_t CSME_NSE_API SECURE_TlsStart_nsc_call(uint32_t mode, uint32_t unix_utc)
+uint32_t CMSE_NSE_API SECURE_TlsStart_nsc_call(uint32_t mode, uint32_t unix_utc)
 {
     int rc;
 
@@ -235,22 +235,7 @@ uint32_t CSME_NSE_API SECURE_TlsStart_nsc_call(uint32_t mode, uint32_t unix_utc)
     return (se_tls_arm(mode) == 0) ? SECURE_USB_OK : SECURE_USB_ERR;
 }
 
-uint32_t CSME_NSE_API SECURE_SetUnixTime_nsc_call(uint32_t unix_utc)
-{
-    int rc = se_time_set_unix(unix_utc);
-
-    if (rc < 0) {
-        return SECURE_USB_ERR;
-    }
-    return SECURE_USB_OK;
-}
-
-uint32_t CSME_NSE_API SECURE_GetUnixTime_nsc_call(void)
-{
-    return se_time_unix_now();
-}
-
-uint32_t CSME_NSE_API SECURE_UsbLog_nsc_call(const uint8_t *msg, uint32_t len)
+uint32_t CMSE_NSE_API SECURE_UsbLog_nsc_call(const uint8_t *msg, uint32_t len)
 {
     const uint8_t *ns_msg;
     char tmp[160];
@@ -267,17 +252,17 @@ uint32_t CSME_NSE_API SECURE_UsbLog_nsc_call(const uint8_t *msg, uint32_t len)
     return (se_usb_debug_puts(tmp) == 0) ? SECURE_USB_OK : SECURE_USB_ERR;
 }
 
-uint32_t CSME_NSE_API SECURE_TropicPing_nsc_call(void)
+uint32_t CMSE_NSE_API SECURE_TropicPing_nsc_call(void)
 {
     return tropic_nsc_ok_err(se_tropic_ping());
 }
 
-uint32_t CSME_NSE_API SECURE_TropicInfo_nsc_call(void)
+uint32_t CMSE_NSE_API SECURE_TropicInfo_nsc_call(void)
 {
     return tropic_nsc_ok_err(se_tropic_info());
 }
 
-uint32_t CSME_NSE_API SECURE_TropicPub_nsc_call(uint8_t *out_xy64)
+uint32_t CMSE_NSE_API SECURE_TropicPub_nsc_call(uint8_t *out_xy64)
 {
     uint8_t *ns_out;
 
@@ -288,7 +273,7 @@ uint32_t CSME_NSE_API SECURE_TropicPub_nsc_call(uint8_t *out_xy64)
     return tropic_nsc_dump(se_tropic_pub_read(ns_out));
 }
 
-uint32_t CSME_NSE_API SECURE_TropicClientHash_nsc_call(uint8_t *out48)
+uint32_t CMSE_NSE_API SECURE_TropicClientHash_nsc_call(uint8_t *out48)
 {
     uint8_t *ns_out;
 
@@ -324,7 +309,7 @@ static void nsc_log_hex(const uint8_t *data, uint32_t len)
     }
 }
 
-uint32_t CSME_NSE_API SECURE_ClientCsr_nsc_call(void)
+uint32_t CMSE_NSE_API SECURE_ClientCsr_nsc_call(void)
 {
     const uint8_t *pub = NULL;
     uint16_t n = 0U;
@@ -342,7 +327,7 @@ uint32_t CSME_NSE_API SECURE_ClientCsr_nsc_call(void)
     return SECURE_TROPIC_OK;
 }
 
-uint32_t CSME_NSE_API SECURE_TropicKemPub_nsc_call(void)
+uint32_t CMSE_NSE_API SECURE_TropicKemPub_nsc_call(void)
 {
     const uint8_t *pk = NULL;
     uint16_t n = 0U;
@@ -356,7 +341,7 @@ uint32_t CSME_NSE_API SECURE_TropicKemPub_nsc_call(void)
     return SECURE_TROPIC_OK;
 }
 
-uint32_t CSME_NSE_API SECURE_TropicOtpLeft_nsc_call(uint32_t out_quotas[4])
+uint32_t CMSE_NSE_API SECURE_TropicOtpLeft_nsc_call(uint32_t out_quotas[4])
 {
     uint32_t *ns_out;
 
@@ -367,7 +352,7 @@ uint32_t CSME_NSE_API SECURE_TropicOtpLeft_nsc_call(uint32_t out_quotas[4])
     return tropic_nsc_ok_err(se_tropic_otp_left(ns_out));
 }
 
-uint32_t CSME_NSE_API SECURE_TropicPadLen_nsc_call(uint32_t *out_plain)
+uint32_t CMSE_NSE_API SECURE_TropicPadLen_nsc_call(uint32_t *out_plain)
 {
     uint32_t *ns_out;
 
@@ -389,18 +374,7 @@ static uint32_t peer_lt_to_nsc(lt_ret_t ret)
     return SECURE_PEER_ERR;
 }
 
-uint32_t CSME_NSE_API SECURE_PeerCount_nsc_call(void)
-{
-    uint8_t n = 0U;
-    lt_ret_t ret = se_nv_peer_count(&n);
-
-    if (ret != LT_OK) {
-        return 0x80u;
-    }
-    return (uint32_t)n;
-}
-
-uint32_t CSME_NSE_API SECURE_PeerGet_nsc_call(uint32_t index, uint8_t *name_out,
+uint32_t CMSE_NSE_API SECURE_PeerGet_nsc_call(uint32_t index, uint8_t *name_out,
                                               uint8_t *hash48_out,
                                               secure_peer_get_meta_t *meta)
 {

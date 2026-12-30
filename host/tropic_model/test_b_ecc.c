@@ -107,7 +107,7 @@ int main(void)
 
     st = se_tropic_sign_hash(hash, sig);
     TEST_ASSERT_EQ(st, SE_TROPIC_OK, "sign after store");
-    TEST_ASSERT(verify_p256_rs(pub, hash, sig) == 0, "openssl/wc verify stored key");
+    TEST_ASSERT(verify_p256_rs(pub, hash, sig) == 0, "wolfCrypt verify stored key");
 
     /* Occupied-slot KEYGEN replaces the key. */
     {

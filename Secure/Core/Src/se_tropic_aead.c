@@ -39,9 +39,6 @@ int se_tropic_slot_is_keystream(uint16_t phys)
     if ((phys < SE_TROPIC_PAD_FIRST) || (phys > SE_TROPIC_QKD_SLOT_LAST)) {
         return 0;
     }
-    if ((phys == SE_TROPIC_MLKEM_SEED_SLOT) || (phys == SE_TROPIC_PIN_NVM_SLOT)) {
-        return 0;
-    }
     return 1;
 }
 
@@ -65,13 +62,7 @@ lt_ret_t se_tropic_get_phys_from_slot_index(uint16_t slot_index, uint16_t *phys)
         return LT_PARAM_ERR;
     }
     slot = (uint32_t)SE_TROPIC_PAD_FIRST + (uint32_t)slot_index;
-    if (slot > SE_TROPIC_QKD_SLOT_LAST) {
-        return LT_PARAM_ERR;
-    }
     *phys = (uint16_t)slot;
-    if (se_tropic_slot_is_keystream(*phys) == 0) {
-        return LT_PARAM_ERR;
-    }
     return LT_OK;
 }
 /** @p index 0 returns @p base; higher indices walk forward across keystream slots. */

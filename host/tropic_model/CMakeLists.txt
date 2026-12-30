@@ -22,7 +22,6 @@ if(NOT EXISTS "${PATH_DEPS}/wolfssl")
 endif()
 
 set(MODEL_CFG_PATH "${PATH_LIBTROPIC}/scripts/tropic01_model/model_cfg.yml" CACHE STRING "")
-set(RUN_LOGS_DIR "${CMAKE_CURRENT_BINARY_DIR}/run_logs/" CACHE STRING "")
 set(MODEL_VENV "${PATH_LIBTROPIC}/scripts/tropic01_model/.venv" CACHE PATH "")
 
 ###########################################################################
@@ -116,6 +115,7 @@ set(SE_TROPIC_RUNTIME
     ${PATH_SECURE_CORE}/Src/se_device_id.c
     ${PATH_SECURE_CORE}/Src/se_ram.c
     ${PATH_SECURE_CORE}/Src/se_manage.c
+    ${PATH_SECURE_CORE}/Src/se_pairing_wrap.c
     ${PATH_SECURE_CORE}/Src/se_cert_spki.c
     ${PATH_SECURE_CORE}/Src/se_tls_user.c
     ${PATH_SECURE_CORE}/Src/secure_qkd_ingest.c
@@ -133,7 +133,6 @@ target_include_directories(se_tropic_host PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 target_compile_definitions(se_tropic_host PUBLIC
-    SE_TROPIC_SH0_PROD
     WOLFSSL_NO_OPTIONS_H
     WOLFSSL_HAVE_MLKEM
     WOLFSSL_WC_MLKEM
@@ -142,7 +141,7 @@ target_compile_definitions(se_tropic_host PUBLIC
     HAVE_KEYING_MATERIAL
     WOLFSSL_SHA3
 )
-# Host uses prod0 SH0 via host_libtropic_config.h (not firmware eng_sample defaults)
+# Host and firmware both default to prod0 SH0.
 target_compile_options(se_tropic_host PUBLIC
     -fPIC
     -include${CMAKE_CURRENT_SOURCE_DIR}/host_libtropic_config.h
@@ -158,9 +157,6 @@ target_link_options(se_tropic_host PUBLIC
     "LINKER:--script=${CMAKE_CURRENT_SOURCE_DIR}/host_sram4.ld"
 )
 
-###########################################################################
-# Test executables + CTest via model_runner.py
-###########################################################################
 enable_testing()
 
 function(add_model_test name src)

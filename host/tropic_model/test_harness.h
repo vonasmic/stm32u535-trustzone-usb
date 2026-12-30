@@ -37,7 +37,7 @@ void host_crypto_deinit(void);
  * DECRYPT: consecutive SAE indices in @p req_slots.
  */
 lt_ret_t host_otp_xor_message(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len,
-                              const uint8_t *add, uint8_t add_len, const uint8_t *msg,
+                              const uint8_t *msg,
                               uint16_t len, uint8_t *out, se_nv_otp_dir_t dir,
                               const uint16_t *req_slots, uint16_t req_slots_n,
                               uint16_t *slot_used);

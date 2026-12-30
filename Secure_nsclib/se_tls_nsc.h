@@ -40,20 +40,16 @@ extern "C" {
 #define SECURE_USB_EVT_DTR_ON     2u
 #define SECURE_USB_EVT_DTR_OFF    3u
 
-uint32_t CSME_NSE_API SECURE_UsbRx_nsc_call(const uint8_t *buf, uint32_t len);
+uint32_t CMSE_NSE_API SECURE_UsbRx_nsc_call(const uint8_t *buf, uint32_t len);
 /**
  * Pop the next TX span. @p out_type is USB_FRAME_TYPE_CMD or USB_FRAME_TYPE_SEC
  * for these bytes. A pop does not cross from plain into TLS or the other way.
  */
-uint32_t CSME_NSE_API SECURE_UsbTx_nsc_call(uint8_t *buf, uint32_t max, uint32_t *out_len,
+uint32_t CMSE_NSE_API SECURE_UsbTx_nsc_call(uint8_t *buf, uint32_t max, uint32_t *out_len,
                                             uint32_t *out_type);
-uint32_t CSME_NSE_API SECURE_UsbEvent_nsc_call(uint32_t event);
+uint32_t CMSE_NSE_API SECURE_UsbEvent_nsc_call(uint32_t event);
 /** Run one TLS step if a session is armed; returns IDLE when none is active. */
-uint32_t CSME_NSE_API SECURE_UsbService_nsc_call(void);
-
-/** Set Secure wall clock from host Unix UTC. Does not start TLS. */
-uint32_t CSME_NSE_API SECURE_SetUnixTime_nsc_call(uint32_t unix_utc);
-uint32_t CSME_NSE_API SECURE_GetUnixTime_nsc_call(void);
+uint32_t CMSE_NSE_API SECURE_UsbService_nsc_call(void);
 
 /**
  * Post-handshake TLS role, chosen by NonSecure USB commands (not on the wire).
@@ -68,13 +64,13 @@ uint32_t CSME_NSE_API SECURE_GetUnixTime_nsc_call(void);
 #define SECURE_TLS_MODE_DECRYPT   3u
 #define SECURE_TLS_MODE_MANAGE    4u
 
-uint32_t CSME_NSE_API SECURE_TlsStart_nsc_call(uint32_t mode, uint32_t unix_utc);
+uint32_t CMSE_NSE_API SECURE_TlsStart_nsc_call(uint32_t mode, uint32_t unix_utc);
 
 /** First-wins USB OWNER SET: wait for an unsigned binary blob. */
-uint32_t CSME_NSE_API SECURE_OwnerBegin_nsc_call(void);
+uint32_t CMSE_NSE_API SECURE_OwnerBegin_nsc_call(void);
 
 /** Queue a plain ASCII line on the CDC TX ring. Errors use {@code failed}. */
-uint32_t CSME_NSE_API SECURE_UsbLog_nsc_call(const uint8_t *msg, uint32_t len);
+uint32_t CMSE_NSE_API SECURE_UsbLog_nsc_call(const uint8_t *msg, uint32_t len);
 
 /**
  * USB-facing Tropic results. Failures are collapsed to ERR so NonSecure cannot
@@ -85,22 +81,21 @@ uint32_t CSME_NSE_API SECURE_UsbLog_nsc_call(const uint8_t *msg, uint32_t len);
 #define SECURE_TROPIC_ERR      1u
 
 #define SECURE_USB_DUMP_EMPTY    2u
-#define SECURE_USB_REPLY_BODY_MAX 1952u
 #define SE_TROPIC_MLKEM_PK_LEN   1184u
 
-uint32_t CSME_NSE_API SECURE_TropicPing_nsc_call(void);
-uint32_t CSME_NSE_API SECURE_TropicInfo_nsc_call(void);
-uint32_t CSME_NSE_API SECURE_TropicPub_nsc_call(uint8_t *out_xy64);
+uint32_t CMSE_NSE_API SECURE_TropicPing_nsc_call(void);
+uint32_t CMSE_NSE_API SECURE_TropicInfo_nsc_call(void);
+uint32_t CMSE_NSE_API SECURE_TropicPub_nsc_call(uint8_t *out_xy64);
 /** SHA-384 client hash, 48 bytes. */
-uint32_t CSME_NSE_API SECURE_TropicClientHash_nsc_call(uint8_t *out48);
+uint32_t CMSE_NSE_API SECURE_TropicClientHash_nsc_call(uint8_t *out48);
 /** Raw ML-DSA-65 pub, hex on the USB TX ring. */
-uint32_t CSME_NSE_API SECURE_ClientCsr_nsc_call(void);
+uint32_t CMSE_NSE_API SECURE_ClientCsr_nsc_call(void);
 /** ML-KEM-768 pk, hex on the USB TX ring. EMPTY when no key is stored. */
-uint32_t CSME_NSE_API SECURE_TropicKemPub_nsc_call(void);
+uint32_t CMSE_NSE_API SECURE_TropicKemPub_nsc_call(void);
 /** Four u32le: enc left, enc cap, dec left, dec cap. */
-uint32_t CSME_NSE_API SECURE_TropicOtpLeft_nsc_call(uint32_t out_quotas[4]);
+uint32_t CMSE_NSE_API SECURE_TropicOtpLeft_nsc_call(uint32_t out_quotas[4]);
 /** This Tropic's plaintext bytes per pad. */
-uint32_t CSME_NSE_API SECURE_TropicPadLen_nsc_call(uint32_t *out_plain);
+uint32_t CMSE_NSE_API SECURE_TropicPadLen_nsc_call(uint32_t *out_plain);
 
 /**
  * PEER LIST is the only PEER path on NSC. ADD/REMOVE mutate through MANAGE TLS.
@@ -115,9 +110,6 @@ uint32_t CSME_NSE_API SECURE_TropicPadLen_nsc_call(uint32_t *out_plain);
 /** SHA-384 of the peer SPKI (mirrors SE_NV_PEER_HASH_LEN). */
 #define SECURE_PEER_HASH_LEN 48u
 
-/** Occupied count 0..8 on success; >8 means the table could not be read. */
-uint32_t CSME_NSE_API SECURE_PeerCount_nsc_call(void);
-
 /**
  * Packed meta for PeerGet — keeps the CMSE entry at ≤4 register args
  * (a fifth pointer would spill onto the stack and is rejected by GCC).
@@ -131,7 +123,7 @@ typedef struct {
  * One occupied slot. @p meta->name_len in: buffer size; out: actual name length.
  * NSC payload stays within SECURE_USB_PKT_MAX.
  */
-uint32_t CSME_NSE_API SECURE_PeerGet_nsc_call(uint32_t index, uint8_t *name_out,
+uint32_t CMSE_NSE_API SECURE_PeerGet_nsc_call(uint32_t index, uint8_t *name_out,
                                               uint8_t *hash48_out,
                                               secure_peer_get_meta_t *meta);
 

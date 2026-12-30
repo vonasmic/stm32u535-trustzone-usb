@@ -125,11 +125,6 @@ void se_auth_service(void)
         se_auth_abort();
         return;
     }
-    if (se_usb_tls_rx_overflow() != 0U) {
-        se_usb_debug_puts("failed rx");
-        se_auth_abort();
-        return;
-    }
     while (s_got < cap) {
         n = se_usb_tls_rx_take(frame + s_got, cap - s_got);
         if (n <= 0) {

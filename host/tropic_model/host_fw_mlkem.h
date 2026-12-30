@@ -1,7 +1,3 @@
-/**
- * @file    host_fw_mlkem.h
- * @brief   Host-model fixture standing in for embedded fw_mlkem_pk
- */
 #ifndef HOST_FW_MLKEM_H
 #define HOST_FW_MLKEM_H
 

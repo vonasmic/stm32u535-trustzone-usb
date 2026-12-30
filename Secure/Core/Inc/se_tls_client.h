@@ -32,7 +32,12 @@ int se_tls_session_active(void);
 /** 1 while TLS is armed or post-close TX (reply / close_notify) still drains. */
 int se_tls_pipe_busy(void);
 
-/** Last se_tls_abort(): 0 none, 1 connect, 2 wolfSSL_read, 3 manage accum, 4 rx overflow, 5 rx nsc, 6 pin, 8 wolfSSL_write, 11 uplink build, 12 tropic wipe. */
+/**
+ * Last TLS failure: 0 none, 1 connect, 2 wolfSSL_read, 3 manage accum,
+ * 4 reserved, 5 rx nsc, 6 pin, 7 manage finish, 8 wolfSSL_write,
+ * 9 drain plaintext before shutdown, 10 wolfSSL_shutdown, 11 uplink build,
+ * 12 tropic wipe, 13 provision download.
+ */
 extern volatile uint32_t se_tls_die;
 extern volatile int se_tls_die_err;
 

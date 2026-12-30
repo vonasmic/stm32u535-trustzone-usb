@@ -17,7 +17,7 @@
 #define SECURE_OTP_REQ_COMPLETE 5u
 #define SECURE_OTP_PAD_READY    6u
 
-/* Accumulates the SAE request prefix until complete:
+/* Accumulates the UserApp request prefix until complete:
  *   u8 pin_len | pin | u32 (msg_len encrypt, or n_pads decrypt)
  */
 #define OTP_REQ_PREFIX_MAX (1u + SE_TROPIC_PIN_SIZE_MAX + 4u)
@@ -157,12 +157,6 @@ static uint32_t parse_request(const uint8_t *chunk, uint32_t len, uint32_t *cons
 }
 
 uint32_t secure_otp_encrypt_parse_request(const uint8_t *chunk, uint32_t len,
-                                          uint32_t *consumed)
-{
-    return parse_request(chunk, len, consumed);
-}
-
-uint32_t secure_otp_decrypt_parse_request(const uint8_t *chunk, uint32_t len,
                                           uint32_t *consumed)
 {
     return parse_request(chunk, len, consumed);
@@ -496,9 +490,9 @@ static int session_open_xor(uint32_t *err_out)
     }
     dir = (s_sess.decrypt != 0U) ? SE_NV_OTP_DECRYPT : SE_NV_OTP_ENCRYPT;
     if (s_sess.decrypt != 0U) {
-        ret = se_tropic_otp_xor_open(h, pin, pin_len, NULL, 0U, dir, 0U, n_pads);
+        ret = se_tropic_otp_xor_open(h, pin, pin_len, dir, 0U, n_pads);
     } else {
-        ret = se_tropic_otp_xor_open(h, pin, pin_len, NULL, 0U, dir, msg_len, 0U);
+        ret = se_tropic_otp_xor_open(h, pin, pin_len, dir, msg_len, 0U);
     }
     if (ret != LT_OK) {
         se_tropic_otp_xor_close();
@@ -673,11 +667,6 @@ void secure_otp_session_begin(uint8_t decrypt)
     s_sess.err = 0U;
     s_sess.err_code = 0U;
     s_sess.phase = SECURE_OTP_PHASE_HDR;
-}
-
-uint8_t secure_otp_session_phase(void)
-{
-    return s_sess.phase;
 }
 
 int secure_otp_session_has_in(void)

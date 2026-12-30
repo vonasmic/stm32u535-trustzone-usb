@@ -16,15 +16,11 @@
 #define SE_USB_RX_RING_SIZE 16384u
 #define SE_USB_TX_RING_SIZE 8192u
 
-/** Largest console hex body: raw ML-DSA-65 pub (CLIENT CSR). */
-#define SE_USB_REPLY_BODY_MAX 1952u
-
 typedef struct {
     uint8_t  buf[SE_USB_RX_RING_SIZE];
     uint32_t head;
     uint32_t tail;
     uint32_t count;
-    uint8_t  overflow;
 } SeUsbRxRing;
 
 typedef struct {
@@ -59,15 +55,10 @@ int se_usb_tls_rx_push(const uint8_t *data, uint32_t len);
  * @p out_type is 0x00 plain or 0x01 TLS. 0 data, 1 empty, -1 link down.
  */
 int se_usb_tls_tx_pop(uint8_t *out, uint32_t max, uint32_t *out_len, uint8_t *out_type);
-uint32_t se_usb_tls_rx_count(void);
 int se_usb_tls_rx_take(uint8_t *out, uint32_t max);
-uint8_t se_usb_tls_rx_overflow(void);
 
 /** Plain ASCII console line. 0 queued, -1 dropped (link down or TX full). */
 int se_usb_debug_puts(const char *msg);
-/** Queue ASCII {@code failed}. */
-void se_usb_failed(void);
-
 void se_usb_tls_service_once(void);
 
 #endif /* SE_USB_TLS_H */

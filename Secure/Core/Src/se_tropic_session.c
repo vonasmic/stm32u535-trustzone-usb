@@ -217,8 +217,3 @@ int se_tropic_session_uplink(uint8_t exporter[SE_TROPIC_EXPORTER_LEN],
     wc_ForceZero(s_uplink_kem_pk, sizeof(s_uplink_kem_pk));
     return rc;
 }
-
-uint32_t se_tropic_cert_dump(void)
-{
-    return 1U;
-}

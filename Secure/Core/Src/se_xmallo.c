@@ -110,8 +110,6 @@ static void mem_init(void)
     }
     region_reset(&s_region, s_main, SE_MEM_MAIN_LEN);
     s_mem_ready = 1U;
-    /* Keep the flag word linked. The debugger watch was dropped by gc. */
-    se_xmallo_mldsa_flags |= 0u;
 }
 
 static int blk_used(const mem_blk_t *b)
@@ -405,7 +403,6 @@ void se_mem_reset(void)
     se_mem_blocks = 0U;
     se_mem_session_peak = 0U;
     s_mem_ready = 1U;
-    se_xmallo_mldsa_flags |= 0u;
     se_mem_measure();
 }
 

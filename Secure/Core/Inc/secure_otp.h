@@ -42,7 +42,6 @@ extern "C" {
 
 void secure_otp_session_reset(void);
 void secure_otp_session_begin(uint8_t decrypt);
-uint8_t secure_otp_session_phase(void);
 
 int secure_otp_session_has_in(void);
 int secure_otp_session_feed(const uint8_t *data, uint32_t len);

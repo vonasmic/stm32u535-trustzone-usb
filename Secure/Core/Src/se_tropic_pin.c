@@ -19,9 +19,7 @@ struct se_tropic_pin_nvm_t {
                      2i and 2i+1. Starts at SE_TROPIC_PIN_ROUNDS, decremented
                      before each check, restored on success. Zero means the
                      budget is exhausted and the KEK is unrecoverable. */
-    uint8_t ci[SE_TROPIC_PIN_ROUNDS * SE_TROPIC_PIN_HMAC_LEN];  /**< Per-attempt
-                     wrap of the 48-byte master: ci[i] = master XOR
-                     HMAC-SHA384(S1||S2, PIN||add||pepper). Pepper is MCU-only. */
+    uint8_t ci[SE_TROPIC_PIN_ROUNDS * SE_TROPIC_PIN_HMAC_LEN];  /**< ci[i] = master XOR HMAC-SHA384(S1||S2, PIN||pepper); pepper is MCU-only. */
     uint8_t t[SE_TROPIC_PIN_HMAC_LEN];  /**< Auth tag HMAC-SHA384(master, 0x00). */
 } __attribute__((packed));
 
@@ -77,27 +75,19 @@ static lt_ret_t pin_pepper(uint8_t out[SE_TROPIC_PIN_PEPPER_SIZE])
     return (wret == 0) ? LT_OK : LT_CRYPTO_ERR;
 }
 
-/** kdf_in = PIN || add || pepper. */
-static lt_ret_t pin_kdf_in(const uint8_t *pin, uint8_t pin_len, const uint8_t *add, uint8_t add_len,
-                           uint8_t *kdf_in, uint32_t *kdf_len)
+/** kdf_in = PIN || pepper. */
+static lt_ret_t pin_kdf_in(const uint8_t *pin, uint8_t pin_len, uint8_t *kdf_in, uint32_t *kdf_len)
 {
     uint8_t pepper[SE_TROPIC_PIN_PEPPER_SIZE];
-    uint8_t add_checked = add_len;
     lt_ret_t ret;
 
-    if (add == NULL) {
-        add_checked = 0;
-    }
     ret = pin_pepper(pepper);
     if (ret != LT_OK) {
         return ret;
     }
     (void)memcpy(kdf_in, pin, pin_len);
-    if (add_checked > 0u) {
-        (void)memcpy(kdf_in + pin_len, add, add_checked);
-    }
-    (void)memcpy(kdf_in + pin_len + add_checked, pepper, SE_TROPIC_PIN_PEPPER_SIZE);
-    *kdf_len = (uint32_t)pin_len + add_checked + SE_TROPIC_PIN_PEPPER_SIZE;
+    (void)memcpy(kdf_in + pin_len, pepper, SE_TROPIC_PIN_PEPPER_SIZE);
+    *kdf_len = (uint32_t)pin_len + SE_TROPIC_PIN_PEPPER_SIZE;
     wc_ForceZero(pepper, sizeof(pepper));
     return LT_OK;
 }
@@ -161,10 +151,9 @@ int se_tropic_pin_ascii_ok(const uint8_t *pin, uint8_t pin_len)
 }
 
 lt_ret_t se_tropic_pin_setup(lt_handle_t *h, const uint8_t *master_secret, const uint8_t *pin,
-                             uint8_t pin_len, const uint8_t *add, uint8_t add_len,
-                             uint8_t *final_key)
+                             uint8_t pin_len, uint8_t *final_key)
 {
-    uint8_t kdf_in[SE_TROPIC_PIN_SIZE_MAX + SE_TROPIC_PIN_ADD_SIZE_MAX + SE_TROPIC_PIN_PEPPER_SIZE];
+    uint8_t kdf_in[SE_TROPIC_PIN_SIZE_MAX + SE_TROPIC_PIN_PEPPER_SIZE];
     uint32_t kdf_len = 0;
     uint8_t v[SE_TROPIC_PIN_HMAC_LEN];
     uint8_t s1[TR01_MAC_AND_DESTROY_DATA_SIZE];
@@ -177,14 +166,13 @@ lt_ret_t se_tropic_pin_setup(lt_handle_t *h, const uint8_t *master_secret, const
     int i;
 
     if ((h == NULL) || (master_secret == NULL) || (pin == NULL) || (final_key == NULL) ||
-        (pin_len < SE_TROPIC_PIN_SIZE_MIN) || (pin_len > SE_TROPIC_PIN_SIZE_MAX) ||
-        (add_len > SE_TROPIC_PIN_ADD_SIZE_MAX)) {
+        (pin_len < SE_TROPIC_PIN_SIZE_MIN) || (pin_len > SE_TROPIC_PIN_SIZE_MAX)) {
         return LT_PARAM_ERR;
     }
 
     (void)memset(final_key, 0, SE_TROPIC_PIN_HMAC_LEN);
     (void)memset(&nvm, 0, sizeof(nvm));
-    ret = pin_kdf_in(pin, pin_len, add, add_len, kdf_in, &kdf_len);
+    ret = pin_kdf_in(pin, pin_len, kdf_in, &kdf_len);
     if (ret != LT_OK) {
         goto exit;
     }
@@ -250,10 +238,9 @@ exit:
     return ret;
 }
 
-lt_ret_t se_tropic_pin_check(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len,
-                             const uint8_t *add, uint8_t add_len, uint8_t *final_key)
+lt_ret_t se_tropic_pin_check(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len, uint8_t *final_key)
 {
-    uint8_t kdf_in[SE_TROPIC_PIN_SIZE_MAX + SE_TROPIC_PIN_ADD_SIZE_MAX + SE_TROPIC_PIN_PEPPER_SIZE];
+    uint8_t kdf_in[SE_TROPIC_PIN_SIZE_MAX + SE_TROPIC_PIN_PEPPER_SIZE];
     uint32_t kdf_len = 0;
     uint8_t v_[SE_TROPIC_PIN_HMAC_LEN];
     uint8_t s1[TR01_MAC_AND_DESTROY_DATA_SIZE];
@@ -269,8 +256,7 @@ lt_ret_t se_tropic_pin_check(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len
     int x;
 
     if ((h == NULL) || (pin == NULL) || (final_key == NULL) ||
-        (pin_len < SE_TROPIC_PIN_SIZE_MIN) || (pin_len > SE_TROPIC_PIN_SIZE_MAX) ||
-        (add_len > SE_TROPIC_PIN_ADD_SIZE_MAX)) {
+        (pin_len < SE_TROPIC_PIN_SIZE_MIN) || (pin_len > SE_TROPIC_PIN_SIZE_MAX)) {
         return LT_PARAM_ERR;
     }
     if (h->l3.session_status != LT_SECURE_SESSION_ON) {
@@ -279,7 +265,7 @@ lt_ret_t se_tropic_pin_check(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len
 
     (void)memset(final_key, 0, SE_TROPIC_PIN_HMAC_LEN);
     (void)memset(&nvm, 0, sizeof(nvm));
-    ret = pin_kdf_in(pin, pin_len, add, add_len, kdf_in, &kdf_len);
+    ret = pin_kdf_in(pin, pin_len, kdf_in, &kdf_len);
     if (ret != LT_OK) {
         goto exit;
     }

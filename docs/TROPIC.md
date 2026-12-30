@@ -97,7 +97,7 @@ Advance **before** erase: a power cut loses that pad and never rewinds it.
 
 Plaintext record on Secure flash **page 22** (`0x0C02C000`). The page is **8 KB** (same size in the host RAM model). Bytes `[0,32)` are generate-once `secure_dwk` (Tropic AEAD / PIN pepper / pw hash only — **not** an NV seal). The record starts at offset 32 (`SE_NV_REC_OFF`).
 
-Magic `SENV` (`0x53454E56`) + version **10**. Erased page or unknown magic → empty (`flags` 0, `LT_OK`). A different version with valid magic → `DEVICE_TAMPERED`; the firmware has no compatibility or migration path. Invalid owner/seed/ML-KEM/peer lengths → `DEVICE_TAMPERED`. There is no NV GCM MAC; OTP rewind is caught by MCU vs Tropic mcounter mismatch.
+Magic `SENV` (`0x53454E56`) + version **11**. Erased page or unknown magic → empty (`flags` 0, `LT_OK`). A different version with valid magic → `DEVICE_TAMPERED`. Invalid owner/seed/ML-KEM/peer lengths → `DEVICE_TAMPERED`. There is no NV GCM MAC; OTP rewind is caught by MCU vs Tropic mcounter mismatch.
 
 Reads replay the provision log, then copy only the fields the caller needs. Pairing priv and the device ML-DSA SK are not loaded on fill/OTP/peer/KEM-PUB paths. A provision appends fill, arm, pad length, and the end cursors into the blank tail (eight fills, then the next provision is refused). Encrypt, decrypt, and other full-page updates erase the page, fold a log that matches the Tropic counters into the record, and clear the tail. `secure_dwk` is in the SRAM4 work buffer only for that erase. `SE_OK` is sent after the end-cursor slot has been read back.
 
@@ -119,10 +119,10 @@ Operational fields sit first; `pw_hash`, pairing **priv**, and the device seed s
 | `owner_len` + owner SPKI | u16 + 1952 B | Enrolled owner (`OWNER SET`) |
 | `mlkem_len` + ML-KEM pk | u16 + 1184 B | NV copy from `KEM INIT` |
 | `pw_hash` | 48 B | `SHA-384(secure_dwk \|\| password)` |
-| `pairing_priv` | 32 B | X25519 host private (MCU NV; also returned once on MANAGE PAIRING TLS) |
+| `pairing_priv` | 32 B | X25519 host private (MCU NV; leaves the token only as a PAIRING EXPORT blob) |
 | `sk_len` + device seed | u16 + 32 B | ML-DSA-65 seed at byte 3884; regenerated for `CLIENT CSR` and mTLS |
 
-The record ends at byte 3916. One tail from byte 3920 holds fill, arm, pad, ends, cursor, and TIME records. Encrypt and decrypt fold it while 1024 bytes are still free.
+The record occupies bytes 0–3915. One tail from byte 3920 holds fill, arm, pad, ends, cursor, and TIME records. Encrypt and decrypt fold it while 1024 bytes are still free.
 
 The expanded 6016-byte PKCS#8 key exists only in Secure RAM. The 6 KiB DER scratch is in main Secure RAM, not SRAM4.
 
@@ -178,11 +178,11 @@ MANAGE PAIRING (slot 1–3):
 3. Persist priv+pub in MCU NV.
 4. `lt_pairing_key_invalidate(slot 0)` — factory SH0 **burned**.
 5. Re-open L3 with the new slot.
-6. MANAGE reply is `PAIRING ok <slot> <priv hex> <pub hex>`. UserApp writes `pairing-key.hex` and does not print the private key.
+6. MANAGE reply is `PAIRING ok`. The private key stays in the token.
 
-Irreversible on silicon. The pairing **private** key is in MCU NV and on the PC file so a Tropic-only dump cannot impersonate L3 after SH0 is gone. Anyone with that file and SPI access can speak L3.
+Irreversible on silicon. The pairing **private** key stays in MCU NV. A second PAIRING is refused while NV already holds a pairing key. Before a reflash you **must** run MANAGE **PAIRING EXPORT** (cmd 10); without that export, L3 pairing is lost after an MCU erase. EXPORT wraps `slot | priv | pub` under a password the owner types. The token derives the AES-256 wrap key with PBKDF2-HMAC-SHA256 (100000 iterations) and a random 16-byte salt, then AES-GCM with AAD `SE_pairing_export_v2`. The blob is version 2, 110 bytes: salt, nonce, 65-byte plaintext, tag. UserApp stores the hex blob in `pairing-key.hex` (`rw-------`). The password is 8–64 printable ASCII and is not the owner password. A human-chosen password does not have 256 bits of entropy; the blob can be guessed offline.
 
-After an MCU reflash NV is empty and SH0 is already invalid. `OWNER SET` then MANAGE **PAIRING LOAD** (cmd 9) writes the backed-up key into MCU NV and reopens L3. It does not write Tropic. Pads, `secure_dwk`, and the enrolled device identity stay lost.
+After an MCU reflash NV is empty and SH0 is already invalid. `OWNER SET` then MANAGE **PAIRING LOAD** (cmd 9) sends the password and blob. The token unwraps the blob, checks that the public key matches the private key, and writes MCU NV. It does not write Tropic. UserApp deletes `pairing-key.hex` only after a successful LOAD and warns that the next reflash needs a new export. A failed LOAD keeps the file. Pads, `secure_dwk`, and the enrolled device identity stay lost.
 
 ---
 

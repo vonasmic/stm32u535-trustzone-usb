@@ -15,33 +15,6 @@
 #include <string.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 #include <wolfssl/wolfcrypt/hmac.h>
-#include <wolfssl/wolfcrypt/wc_mlkem.h>
-
-static lt_ret_t sae_encapsulate(const uint8_t pk[SE_TROPIC_MLKEM_PK_LEN], uint8_t ct[SE_TROPIC_KEM_CT_LEN],
-                                uint8_t ss[SE_TROPIC_MLKEM_SS_LEN])
-{
-    MlKemKey kem;
-    uint8_t rand[32];
-    unsigned int i;
-    int ret;
-
-    for (i = 0U; i < sizeof(rand); i++) {
-        rand[i] = (uint8_t)(0xA0u + (uint8_t)i);
-    }
-
-    ret = wc_MlKemKey_Init(&kem, WC_ML_KEM_768, NULL, INVALID_DEVID);
-    if (ret != 0) {
-        return LT_CRYPTO_ERR;
-    }
-    ret = wc_MlKemKey_DecodePublicKey(&kem, pk, SE_TROPIC_MLKEM_PK_LEN);
-    if (ret != 0) {
-        wc_MlKemKey_Free(&kem);
-        return LT_CRYPTO_ERR;
-    }
-    ret = wc_MlKemKey_EncapsulateWithRandom(&kem, ct, ss, rand, (int)sizeof(rand));
-    wc_MlKemKey_Free(&kem);
-    return (ret == 0) ? LT_OK : LT_CRYPTO_ERR;
-}
 
 static lt_ret_t store_pad_slot(lt_handle_t *h, const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN],
                                uint16_t slot, const uint8_t *pad, uint16_t pad_len)
@@ -86,7 +59,6 @@ int main(void)
     lt_handle_t *h;
     const uint8_t pin[] = {'9', '8', '7', '6', '5', '4', '3', '2'};
     const uint8_t pin_bad[] = {'0', '8', '7', '6', '5', '4', '3', '2'};
-    const uint8_t add[] = {0xde, 0xad};
     uint8_t pk[SE_TROPIC_MLKEM_PK_LEN];
     uint8_t pk_saved[SE_TROPIC_MLKEM_PK_LEN];
     uint8_t kem_ct[SE_TROPIC_KEM_CT_LEN];
@@ -126,7 +98,7 @@ int main(void)
     ret = se_tropic_qkd_store(h, slot0, pad, 16u);
     TEST_ASSERT(ret == LT_FAIL, "store without fill refused");
 
-    ret = se_tropic_mlkem_provision(h, pin, sizeof(pin), add, sizeof(add), pk, sizeof(pk), &pk_len);
+    ret = se_tropic_mlkem_provision(h, pin, sizeof(pin), pk, sizeof(pk), &pk_len);
     TEST_ASSERT_EQ(ret, LT_OK, "mlkem provision");
     TEST_ASSERT_EQ(pk_len, SE_TROPIC_MLKEM_PK_LEN, "pk len");
     (void)memcpy(pk_saved, pk, sizeof(pk));
@@ -142,7 +114,7 @@ int main(void)
         TEST_ASSERT(memcmp(raw, pk, 32) != 0, "seed slot is not plaintext pk");
     }
 
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xA0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate");
     ret = write_fill_arm_encrypt_first(h, kem_ct, (uint16_t)sizeof(pad));
     TEST_ASSERT_EQ(ret, LT_OK, "kem_ct write");
@@ -186,7 +158,7 @@ int main(void)
     TEST_ASSERT_EQ(ret, LT_OK, "store second pad for multi-slot");
 
     (void)memset(out, 0xEE, sizeof(out));
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, &slot_used);
     TEST_ASSERT_EQ(ret, LT_OK, "otp consume correct PIN");
     TEST_ASSERT_EQ(slot_used, phys0, "otp from first pad");
@@ -209,7 +181,7 @@ int main(void)
 
     /* Multi-slot: consume remaining pad with a short message. */
     (void)memset(out, 0xEE, sizeof(out));
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, 16u, out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, 16u, out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, &slot_used);
     TEST_ASSERT_EQ(ret, LT_OK, "otp second pad");
     TEST_ASSERT_EQ(slot_used, (uint16_t)(phys0 + 1u), "otp from second pad");
@@ -233,7 +205,7 @@ int main(void)
     ret = lt_r_mem_data_write(h, phys0, old_image, old_image_len);
     TEST_ASSERT_EQ(ret, LT_OK, "plant old pad image");
     (void)memset(out, 0xEE, sizeof(out));
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, 8u, out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, 8u, out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, NULL);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_TAMPERED, "old fill image is tamper");
 
@@ -242,12 +214,12 @@ int main(void)
     TEST_ASSERT_EQ(ret, LT_OK, "fill for cursor rewind");
     ret = store_pad_slot(h, ss, slot0, pad, (uint16_t)sizeof(pad));
     TEST_ASSERT_EQ(ret, LT_OK, "store for cursor rewind");
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, 8u, out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, 8u, out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, NULL);
     TEST_ASSERT_EQ(ret, LT_OK, "consume before rewind");
     ret = lt_mcounter_init(h, SE_TROPIC_QKD_MCOUNTER_ENCRYPT, (uint32_t)phys0);
     TEST_ASSERT_EQ(ret, LT_OK, "rewind Tropic cursor");
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, 8u, out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, 8u, out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, NULL);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_TAMPERED, "Tropic rewind is tamper");
 
@@ -258,7 +230,7 @@ int main(void)
     TEST_ASSERT_EQ(ret, LT_OK, "store after tamper tests");
 
     (void)memset(out, 0xEE, sizeof(out));
-    ret = host_otp_xor_message(h, pin_bad, sizeof(pin_bad), add, sizeof(add), msg, 8u, out,
+    ret = host_otp_xor_message(h, pin_bad, sizeof(pin_bad), msg, 8u, out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, NULL);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_PIN_FAIL, "wrong PIN fails");
     for (i = 0; i < 8; i++) {
@@ -274,7 +246,7 @@ int main(void)
         tamper[0] ^= 0x01u;
         TEST_ASSERT_EQ(se_nv_set_mlkem_pk(tamper, tlen), LT_OK, "tamper nv mlkem");
         (void)memset(out, 0xEE, sizeof(out));
-        ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, 8u, out,
+        ret = host_otp_xor_message(h, pin, sizeof(pin), msg, 8u, out,
                                          SE_NV_OTP_ENCRYPT, NULL, 0U, NULL);
         TEST_ASSERT(ret == LT_FAIL, "pk mismatch refuses before pad");
         tamper[0] ^= 0x01u;
@@ -291,7 +263,7 @@ int main(void)
             break;
         }
     }
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, 8u, out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, 8u, out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, NULL);
     TEST_ASSERT_EQ(ret, SE_TROPIC_LT_OTP_EXHAUSTED, "exhausted cursor refuses");
 
@@ -316,7 +288,7 @@ int main(void)
         static const uint8_t info_v4[] = "SE_tropic_mlkem_kek_v4";
         static const uint8_t aad_v2[] = "SE_tropic_mlkem_seed_v2";
 
-        ret = se_tropic_pin_check(h, pin, sizeof(pin), add, sizeof(add), final_key);
+        ret = se_tropic_pin_check(h, pin, sizeof(pin), final_key);
         TEST_ASSERT_EQ(ret, LT_OK, "pin_check for kek bind");
 
         TEST_ASSERT_EQ(wc_HKDF(WC_SHA384, final_key, SE_TROPIC_PIN_HMAC_LEN, NULL, 0, info_v3,
@@ -325,6 +297,13 @@ int main(void)
         ret = se_tropic_read_and_decrypt_from_rmem(h, SE_TROPIC_MLKEM_SEED_SLOT, kek, aad_v2,
                                         (uint16_t)(sizeof(aad_v2) - 1U), seed, sizeof(seed), &got);
         TEST_ASSERT(ret != LT_OK, "PIN-only kek_v3 cannot open seed");
+
+        TEST_ASSERT_EQ(wc_HKDF(WC_SHA384, final_key, SE_TROPIC_PIN_HMAC_LEN, NULL, 0, info_v4,
+                               (word32)(sizeof(info_v4) - 1U), kek, 32U),
+                       0, "hkdf v4 no salt");
+        ret = se_tropic_read_and_decrypt_from_rmem(h, SE_TROPIC_MLKEM_SEED_SLOT, kek, aad_v2,
+                                        (uint16_t)(sizeof(aad_v2) - 1U), seed, sizeof(seed), &got);
+        TEST_ASSERT(ret != LT_OK, "PIN-only kek_v4 cannot open seed");
 
         TEST_ASSERT_EQ(se_tropic_port_device_aead_key(dwk), LT_OK, "device key");
         TEST_ASSERT_EQ(wc_HKDF(WC_SHA256, final_key, 32U, dwk, 32U, info_v2,

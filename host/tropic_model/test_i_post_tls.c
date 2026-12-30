@@ -21,11 +21,11 @@
 #include "se_tropic_pin.h"
 #include "se_nv.h"
 #include "host_fw_mlkem.h"
+#include "sae_qkd.h"
 #include "libtropic.h"
 #include <string.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 #include <wolfssl/wolfcrypt/memory.h>
-#include <wolfssl/wolfcrypt/wc_mlkem.h>
 
 #define CHUNK_SIZE 7u
 #define LONG_MSG_LEN (100u * 1024u)
@@ -36,54 +36,6 @@ static void lv_put_pad_plain(uint8_t *blob, uint32_t *len, uint16_t pad_plain)
 
     se_put_u16le(le, pad_plain);
     secure_lv_put_item(blob, len, le, 2u);
-}
-
-static lt_ret_t sae_encapsulate(const uint8_t pk[SE_TROPIC_MLKEM_PK_LEN],
-                                uint8_t ct[SE_TROPIC_KEM_CT_LEN],
-                                uint8_t ss[SE_TROPIC_MLKEM_SS_LEN])
-{
-    MlKemKey kem;
-    uint8_t rand[32];
-    unsigned int i;
-    int ret;
-
-    for (i = 0U; i < sizeof(rand); i++) {
-        rand[i] = (uint8_t)(0xB0u + (uint8_t)i);
-    }
-
-    ret = wc_MlKemKey_Init(&kem, WC_ML_KEM_768, NULL, INVALID_DEVID);
-    if (ret != 0) {
-        return LT_CRYPTO_ERR;
-    }
-    ret = wc_MlKemKey_DecodePublicKey(&kem, pk, SE_TROPIC_MLKEM_PK_LEN);
-    if (ret != 0) {
-        wc_MlKemKey_Free(&kem);
-        return LT_CRYPTO_ERR;
-    }
-    ret = wc_MlKemKey_EncapsulateWithRandom(&kem, ct, ss, rand, (int)sizeof(rand));
-    wc_MlKemKey_Free(&kem);
-    return (ret == 0) ? LT_OK : LT_CRYPTO_ERR;
-}
-
-static lt_ret_t seal_pad_pending(const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN],
-                                 const uint8_t fill_id[SE_NV_FILL_ID_LEN], uint16_t slot_index,
-                                 const uint8_t *plain, uint16_t plain_len,
-                                 const uint8_t nonce[SE_TROPIC_RMEM_NONCE_LEN], uint8_t *image,
-                                 uint16_t *image_len)
-{
-    uint8_t key[SE_TROPIC_RMEM_AES_KEY_LEN];
-    uint8_t binding[2];
-    lt_ret_t ret;
-
-    write_storage_slot_binding(slot_index, binding);
-
-    ret = se_tropic_get_pad_encryption_key(ss, fill_id, slot_index, key);
-    if (ret == LT_OK) {
-        ret = se_tropic_encrypt_storage_blob(key, binding, sizeof(binding), plain, plain_len,
-                                             nonce, image, image_len);
-    }
-    wc_ForceZero(key, sizeof(key));
-    return ret;
 }
 
 static uint32_t feed_qkd(const uint8_t *blob, uint32_t blob_len)
@@ -329,7 +281,7 @@ static int test_long_encrypt(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len
     TEST_ASSERT(n_need <= (uint32_t)SE_TROPIC_PAD_HALF, "100 KiB fits encrypt half");
     n_pads_u16 = (uint16_t)n_need;
 
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xB0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate 100 KiB");
     ret = se_tropic_kem_ct_write(h, kem_ct);
     TEST_ASSERT_EQ(ret, LT_OK, "kem_ct write 100 KiB");
@@ -714,11 +666,17 @@ int main(void)
         TEST_ASSERT_EQ(ret, LT_OK, "decrypt quota before fill");
         TEST_ASSERT_EQ(left_dec, 0U, "decrypt empty before fill");
         TEST_ASSERT_EQ(cap_dec, 0U, "decrypt capacity closed without pad_plain");
-        st = se_tropic_otp_left_dump();
-        TEST_ASSERT_EQ(st, SE_TROPIC_OK, "LEFT dump before fill is 0/0");
+        {
+            uint32_t q[4] = {1U, 1U, 1U, 1U};
+
+            st = se_tropic_otp_left(q);
+            TEST_ASSERT_EQ(st, SE_TROPIC_OK, "LEFT before fill");
+            TEST_ASSERT((q[0] == 0U) && (q[1] == 0U) && (q[2] == 0U) && (q[3] == 0U),
+                        "LEFT before fill is 0/0");
+        }
     }
 
-    ret = se_tropic_mlkem_provision(h, pin, sizeof(pin), NULL, 0U, pk, sizeof(pk), &pk_len);
+    ret = se_tropic_mlkem_provision(h, pin, sizeof(pin), pk, sizeof(pk), &pk_len);
     TEST_ASSERT_EQ(ret, LT_OK, "mlkem provision");
     (void)memcpy(host_fw_mlkem_pk, pk, sizeof(pk));
     host_fw_mlkem_pk_len = SE_TROPIC_MLKEM_PK_LEN;
@@ -738,7 +696,7 @@ int main(void)
     }
     se_nv_pending_fill_set(pending_fill);
 
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xB0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate");
 
     for (i = 0; i < (int)sizeof(pad0); i++) {
@@ -849,7 +807,7 @@ int main(void)
         pending_fill[i] = (uint8_t)(0x61u + (uint8_t)i);
     }
     se_nv_pending_fill_set(pending_fill);
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xB0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate two-pad");
     for (i = 0; i < (int)plain_max; i++) {
         pad_a[i] = (uint8_t)(0x21u + (uint8_t)i);
@@ -955,7 +913,7 @@ int main(void)
         pending_fill[i] = (uint8_t)(0x71u + (uint8_t)i);
     }
     se_nv_pending_fill_set(pending_fill);
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xB0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate skip");
     for (i = 0; i < 32; i++) {
         pad_a[i] = (uint8_t)(0xA0u + (uint8_t)i);
@@ -1050,7 +1008,7 @@ int main(void)
         pending_fill[i] = (uint8_t)(0x81u + (uint8_t)i);
     }
     se_nv_pending_fill_set(pending_fill);
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xB0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate empty");
     blob_len = 0U;
     secure_lv_put_header(blob, &blob_len, (uint8_t)SECURE_LV_DOWNLINK_VERSION, 4u);

@@ -16,11 +16,11 @@
 #include "se_nv.h"
 #include "se_le.h"
 #include "host_fw_mlkem.h"
+#include "sae_qkd.h"
 #include "libtropic.h"
 #include <string.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 #include <wolfssl/wolfcrypt/memory.h>
-#include <wolfssl/wolfcrypt/wc_mlkem.h>
 
 #define CHUNK_SIZE 17u
 
@@ -30,55 +30,6 @@ static void lv_put_pad_plain(uint8_t *blob, uint32_t *len, uint16_t pad_plain)
 
     se_put_u16le(le, pad_plain);
     secure_lv_put_item(blob, len, le, 2u);
-}
-
-static lt_ret_t sae_encapsulate(const uint8_t pk[SE_TROPIC_MLKEM_PK_LEN],
-                                uint8_t ct[SE_TROPIC_KEM_CT_LEN],
-                                uint8_t ss[SE_TROPIC_MLKEM_SS_LEN])
-{
-    MlKemKey kem;
-    uint8_t rand[32];
-    unsigned int i;
-    int ret;
-
-    for (i = 0U; i < sizeof(rand); i++) {
-        rand[i] = (uint8_t)(0xB0u + (uint8_t)i);
-    }
-
-    ret = wc_MlKemKey_Init(&kem, WC_ML_KEM_768, NULL, INVALID_DEVID);
-    if (ret != 0) {
-        return LT_CRYPTO_ERR;
-    }
-    ret = wc_MlKemKey_DecodePublicKey(&kem, pk, SE_TROPIC_MLKEM_PK_LEN);
-    if (ret != 0) {
-        wc_MlKemKey_Free(&kem);
-        return LT_CRYPTO_ERR;
-    }
-    ret = wc_MlKemKey_EncapsulateWithRandom(&kem, ct, ss, rand, (int)sizeof(rand));
-    wc_MlKemKey_Free(&kem);
-    return (ret == 0) ? LT_OK : LT_CRYPTO_ERR;
-}
-
-/** Seal a pad under a known fill_id (pending, not yet committed). */
-static lt_ret_t seal_pad_pending(const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN],
-                                 const uint8_t fill_id[SE_NV_FILL_ID_LEN], uint16_t slot_index,
-                                 const uint8_t *plain, uint16_t plain_len,
-                                 const uint8_t nonce[SE_TROPIC_RMEM_NONCE_LEN], uint8_t *image,
-                                 uint16_t *image_len)
-{
-    uint8_t key[SE_TROPIC_RMEM_AES_KEY_LEN];
-    uint8_t binding[2];
-    lt_ret_t ret;
-
-    write_storage_slot_binding(slot_index, binding);
-
-    ret = se_tropic_get_pad_encryption_key(ss, fill_id, slot_index, key);
-    if (ret == LT_OK) {
-        ret = se_tropic_encrypt_storage_blob(key, binding, sizeof(binding), plain, plain_len,
-                                             nonce, image, image_len);
-    }
-    wc_ForceZero(key, sizeof(key));
-    return ret;
 }
 
 static uint32_t feed_chunks(const uint8_t *blob, uint32_t blob_len)
@@ -102,7 +53,6 @@ int main(void)
 {
     lt_handle_t *h;
     const uint8_t pin[] = {'9', '8', '7', '6', '5', '4', '3', '2'};
-    const uint8_t add[] = {0xde, 0xad};
     uint8_t pk[SE_TROPIC_MLKEM_PK_LEN];
     uint8_t kem_ct[SE_TROPIC_KEM_CT_LEN];
     uint8_t ss[SE_TROPIC_MLKEM_SS_LEN];
@@ -148,7 +98,7 @@ int main(void)
     h = se_tropic_handle();
     TEST_ASSERT(h != NULL, "handle");
 
-    ret = se_tropic_mlkem_provision(h, pin, sizeof(pin), add, sizeof(add), pk, sizeof(pk), &pk_len);
+    ret = se_tropic_mlkem_provision(h, pin, sizeof(pin), pk, sizeof(pk), &pk_len);
     TEST_ASSERT_EQ(ret, LT_OK, "mlkem provision");
     TEST_ASSERT_EQ(pk_len, SE_TROPIC_MLKEM_PK_LEN, "pk len");
     (void)memcpy(host_fw_mlkem_pk, pk, sizeof(pk));
@@ -170,7 +120,7 @@ int main(void)
         pending_fill[i] = (uint8_t)(0x30u + (uint8_t)i);
     }
     se_nv_pending_fill_set(pending_fill);
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xB0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate mismatch");
     blob_len = 0U;
     secure_lv_put_header(blob, &blob_len, (uint8_t)SECURE_LV_DOWNLINK_VERSION, 4u);
@@ -197,7 +147,7 @@ int main(void)
     }
     se_nv_pending_fill_set(pending_fill);
 
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xB0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate");
 
     for (i = 0; i < (int)sizeof(pad0); i++) {
@@ -287,7 +237,7 @@ int main(void)
         msg[i] = (uint8_t)(0xE0u + (uint8_t)i);
     }
     (void)memset(out, 0xEE, sizeof(out));
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, &slot_used);
     TEST_ASSERT_EQ(ret, LT_OK, "otp consume pad 0");
     TEST_ASSERT_EQ(slot_used, SE_TROPIC_PAD_FIRST, "otp from first pad");
@@ -300,7 +250,7 @@ int main(void)
         pending_fill[i] = (uint8_t)(0x70u + (uint8_t)i);
     }
     se_nv_pending_fill_set(pending_fill);
-    ret = sae_encapsulate(pk, kem_ct, ss);
+    ret = sae_encapsulate(pk, kem_ct, ss, 0xB0u);
     TEST_ASSERT_EQ(ret, LT_OK, "SAE encapsulate half0");
     image0_len = sizeof(image0);
     ret = seal_pad_pending(ss, pending_fill, 0u, pad0, (uint16_t)sizeof(pad0), nonce0, image0,
@@ -344,13 +294,13 @@ int main(void)
     TEST_ASSERT_EQ(dec_cur, (uint32_t)SE_TROPIC_PAD_FIRST, "decrypt at first pad");
 
     (void)memset(out, 0xEE, sizeof(out));
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                      SE_NV_OTP_ENCRYPT, NULL, 0U, &slot_used);
     TEST_ASSERT(ret != LT_OK, "encrypt does not consume first-half pads");
 
     req_slots[0] = 0U;
     (void)memset(out, 0xEE, sizeof(out));
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                      SE_NV_OTP_DECRYPT, req_slots, 1U, &slot_used);
     TEST_ASSERT_EQ(ret, LT_OK, "decrypt slot 0");
     TEST_ASSERT_EQ(slot_used, SE_TROPIC_PAD_FIRST, "decrypt physical 0");
@@ -359,13 +309,13 @@ int main(void)
     }
 
     req_slots[0] = 0U;
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                      SE_NV_OTP_DECRYPT, req_slots, 1U, &slot_used);
     TEST_ASSERT(ret != LT_OK, "decrypt rewind refused");
 
     req_slots[0] = 2U;
     (void)memset(out, 0xEE, sizeof(out));
-    ret = host_otp_xor_message(h, pin, sizeof(pin), add, sizeof(add), msg, sizeof(msg), out,
+    ret = host_otp_xor_message(h, pin, sizeof(pin), msg, sizeof(msg), out,
                                      SE_NV_OTP_DECRYPT, req_slots, 1U, &slot_used);
     TEST_ASSERT_EQ(ret, LT_OK, "decrypt skip-ahead to slot 2");
     TEST_ASSERT_EQ(slot_used, (uint16_t)(SE_TROPIC_PAD_FIRST + 2u), "skipped to pad2");

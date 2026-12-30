@@ -490,6 +490,7 @@ static void MX_SPI1_Init(void)
 {
 
   /* USER CODE BEGIN SPI1_Init 0 */
+  /* Unused: libtropic initialises SPI1 and reuses HAL_SPI_MspInit. */
 
   /* USER CODE END SPI1_Init 0 */
 

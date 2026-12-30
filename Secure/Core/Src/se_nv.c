@@ -206,7 +206,7 @@ static lt_ret_t unpack_ops(const uint8_t *ops, se_nv_state_t *out)
     uint8_t nlen;
 
     (void)memset(out, 0, sizeof(*out));
-    out->flags = se_u32le(ops + (SE_NV_OFF_FLAGS - SE_NV_OFF_FLAGS));
+    out->flags = se_u32le(ops);
     out->time_floor = se_u32le(ops + (SE_NV_OFF_TIME - SE_NV_OFF_FLAGS));
     (void)memcpy(out->fill_id, ops + (SE_NV_OFF_FILL - SE_NV_OFF_FLAGS), SE_NV_FILL_ID_LEN);
     out->cursor_encrypt = se_u16le(ops + (SE_NV_OFF_CUR_E - SE_NV_OFF_FLAGS));

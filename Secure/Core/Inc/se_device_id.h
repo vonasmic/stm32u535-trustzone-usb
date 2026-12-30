@@ -15,6 +15,9 @@ extern "C" {
 /** Generate a 32-byte ML-DSA-65 seed in NV if none is present. */
 lt_ret_t se_device_id_ensure(void);
 
+/** Minimum buffer size for the expanded ML-DSA-65 PKCS#8 private key. */
+#define SE_DEVICE_ID_PRIV_DER_MIN 6016u
+
 /** Expand the NV seed to PKCS#8 in caller-owned RAM (not se_der_scratch). */
 int se_device_id_export_private_der(uint8_t *out, uint16_t cap);
 

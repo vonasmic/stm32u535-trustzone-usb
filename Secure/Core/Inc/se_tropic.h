@@ -9,13 +9,14 @@
 
 #define SE_TROPIC_OK          0u
 #define SE_TROPIC_ERR         1u
-#define SE_TROPIC_BUSY        2u
 #define SE_TROPIC_SLOT_OCC    3u
 /** Empty ECC / ML-KEM occupancy (USB dump empty). Not a Tropic failure type. */
 #define SE_TROPIC_NOT_READY   4u
 #define SE_TROPIC_TAMPERED    5u
 /** Wrong Tropic PIN (M&D). Mapped to SE_MANAGE_PIN_FAIL on MANAGE TLS. */
 #define SE_TROPIC_PIN_FAIL    9u
+/** MCU NV already holds a pairing key. */
+#define SE_TROPIC_PAIRING_PRESENT 6u
 
 #include "libtropic.h"
 
@@ -31,13 +32,11 @@ uint32_t se_tropic_info(void);
 uint32_t se_tropic_otp_left(uint32_t out_quotas[4]);
 /** This Tropic's plaintext bytes per pad (slot size minus AEAD overhead). */
 uint32_t se_tropic_pad_len(uint32_t *out_plain);
-uint32_t se_tropic_otp_left_dump(void);
 /** ECC slot 0 XY. NOT_READY if unoccupied (Tropic INVALID_KEY). */
 uint32_t se_tropic_pub_read(uint8_t *out_xy64);
 /** Generate P-256 in ECC slot 0. An occupied slot is erased first. */
 uint32_t se_tropic_keygen(void);
 uint32_t se_tropic_sign_hash(const uint8_t hash32[32], uint8_t rs64[64]);
-uint32_t se_tropic_session_sign(const uint8_t hash32[32], uint8_t rs64[64]);
 /** Generate X25519, write pub to slot, persist, invalidate SH0, re-session. */
 uint32_t se_create_pairing_key_to_tropic(uint8_t slot);
 /** Copy active host pairing public key (32 B). ERR if still on factory SH0. */
@@ -48,7 +47,7 @@ uint32_t se_tropic_pairing_pub_read(uint8_t out32[32]);
  */
 uint32_t se_tropic_pairing_export(uint8_t *slot, uint8_t priv[32], uint8_t pub[32]);
 /**
- * Restore a previously exported host pairing key into MCU NV (no Tropic write).
+ * Restore a host pairing key from a PAIRING EXPORT blob into MCU NV (no Tropic write).
  * Verifies X25519(pub) matches @p priv, then opens L3 with that slot.
  * Use after an MCU reflash: Tropic already holds the pub and SH0 is burned.
  */

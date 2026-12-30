@@ -28,8 +28,10 @@ extern "C" {
 #define SE_MANAGE_INSERT_SIGNED_CSR 6u
 #define SE_MANAGE_OWNER_REPLACE  7u
 #define SE_MANAGE_PAIRING        8u
-/** Restore host pairing priv+pub into MCU NV after a reflash (no Tropic write). */
+/** Restore a password-wrapped pairing blob into MCU NV after a reflash (no Tropic write). */
 #define SE_MANAGE_PAIRING_LOAD   9u
+/** Export the host pairing key as a password-wrapped blob. */
+#define SE_MANAGE_PAIRING_EXPORT 10u
 
 #define SE_MANAGE_OK             0u
 #define SE_MANAGE_ERR            1u
@@ -44,12 +46,8 @@ extern "C" {
 #define SE_MANAGE_PARSE          11u
 #define SE_MANAGE_PW_FAIL        12u
 
-/** Device cert DER; must match the on-chip ML-DSA public key. */
-#define SE_MANAGE_KEY_DER_MAX 3000u
 #define SE_MANAGE_BODY_MAX    (2u + SE_CREDS_DER_MAX)
-#define SE_MANAGE_REQ_MAX \
-    (1u + 1u + SE_TROPIC_PIN_SIZE_MAX + 2u + SE_MANAGE_BODY_MAX)
-#define SE_MANAGE_MSG_MAX 160u
+#define SE_MANAGE_MSG_MAX 224u
 #define SE_MANAGE_RSP_MAX (1u + 2u + SE_MANAGE_MSG_MAX)
 
 /**

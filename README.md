@@ -35,6 +35,8 @@ Only one host process owns CDC at a time. **USER** (UserApp) is encrypt / decryp
 
 PIN for provisioned OTP never appears on USB. The console only arms a mode and a Unix time; PIN and payloads ride inside TLS after the handshake.
 
+`PAIRING` keeps the host private key in MCU NV and replies only `PAIRING ok`. Before a reflash or mass erase you must run `PAIRING EXPORT`. Without that export, L3 pairing is lost. After the erase, `OWNER SET` then `PAIRING LOAD` restores L3 only. See [HOW_TO_RUN.md](docs/HOW_TO_RUN.md) and [TROPIC.md](docs/TROPIC.md).
+
 ---
 
 ## Documentation

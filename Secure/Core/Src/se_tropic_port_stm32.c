@@ -32,7 +32,7 @@ void se_tropic_port_hw_init(void)
         return;
     }
 
-    /* GPIO modes/levels come from CubeMX MX_GPIO_Init (see cubemx-configuration.mdc). */
+    /* GPIO modes/levels are configured by CubeMX MX_GPIO_Init. */
     HAL_GPIO_WritePin(CS_GPIO_Port, CS_Pin, GPIO_PIN_SET);
     HAL_GPIO_WritePin(PWR_GPIO_Port, PWR_Pin, GPIO_PIN_SET);
     HAL_Delay(5);
@@ -113,21 +113,9 @@ unsigned int se_tropic_port_mlkem_pk_len(void)
     return len;
 }
 
-void se_tropic_port_print_chip_id(const lt_chip_id_t *chip_id)
-{
-    if (chip_id == NULL) {
-        return;
-    }
-    /* Compact dump*/
-    se_tropic_log_hex("TROPIC chip_id", (const uint8_t *)chip_id,
-                      (uint32_t)sizeof(*chip_id));
-}
-
 /* Page 22: 0x0C02C000 — FLASH_NV. Not in the ELF; a download erases it. */
 #define SE_NV_FLASH_ADDR    0x0C02C000u
-#define SE_NV_FLASH_PAGE    22u
 #define SE_CREDS_FLASH_ADDR 0x0C028000u
-#define SE_CREDS_FLASH_PAGE 20u
 
 static int page_dwk_blank(const uint8_t *p)
 {
@@ -152,12 +140,13 @@ static uint32_t flash_hw_page_size(void)
     return FLASH_PAGE_SIZE;
 }
 
-static lt_ret_t flash_program_page(uint32_t addr, uint32_t page, const uint8_t *src)
+static lt_ret_t flash_program_page(uint32_t addr, const uint8_t *src)
 {
     FLASH_EraseInitTypeDef erase = {0};
     uint32_t page_error = 0U;
     uint32_t off;
     uint32_t bank;
+    uint32_t page;
     uint8_t qw[16] __attribute__((aligned(16)));
     HAL_StatusTypeDef st;
 
@@ -246,7 +235,7 @@ lt_ret_t se_tropic_port_nv_slice_read(uint16_t off, uint8_t *dst, uint16_t len)
 
 lt_ret_t se_tropic_port_nv_page_write(const uint8_t src[SE_NV_PAGE_SIZE])
 {
-    return flash_program_page(SE_NV_FLASH_ADDR, SE_NV_FLASH_PAGE, src);
+    return flash_program_page(SE_NV_FLASH_ADDR, src);
 }
 
 lt_ret_t se_tropic_port_nv_program(uint16_t off, const uint8_t *src, uint16_t len)
@@ -301,20 +290,11 @@ lt_ret_t se_tropic_port_creds_page_read(uint8_t dst[SE_CREDS_PAGE_SIZE])
 
 lt_ret_t se_tropic_port_creds_page_write(const uint8_t src[SE_CREDS_PAGE_SIZE])
 {
-    lt_ret_t ret = flash_program_page(SE_CREDS_FLASH_ADDR, SE_CREDS_FLASH_PAGE, src);
+    lt_ret_t ret = flash_program_page(SE_CREDS_FLASH_ADDR, src);
     if (ret != LT_OK) {
         return ret;
     }
-    return flash_program_page(SE_CREDS_FLASH_ADDR + SE_NV_PAGE_SIZE,
-                              SE_CREDS_FLASH_PAGE + 1u, src + SE_NV_PAGE_SIZE);
-}
-
-lt_ret_t se_tropic_port_nv_raw_read(uint8_t *dst, uint16_t len)
-{
-    if ((dst == NULL) || (len == 0U) || (len > SE_NV_PAGE_SIZE)) {
-        return LT_PARAM_ERR;
-    }
-    return se_tropic_port_nv_slice_read(0U, dst, len);
+    return flash_program_page(SE_CREDS_FLASH_ADDR + SE_NV_PAGE_SIZE, src + SE_NV_PAGE_SIZE);
 }
 
 lt_ret_t se_tropic_port_nv_raw_write(const uint8_t *src, uint16_t len)
@@ -371,30 +351,6 @@ lt_ret_t se_tropic_port_dwk(uint8_t out[SE_NV_DWK_LEN])
     }
     se_nv_page_release();
     return ret;
-}
-
-void se_tropic_port_device_id(uint8_t out[SE_DEVICE_ID_LEN])
-{
-    uint32_t w;
-
-    if (out == NULL) {
-        return;
-    }
-    w = HAL_GetUIDw0();
-    out[0] = (uint8_t)w;
-    out[1] = (uint8_t)(w >> 8);
-    out[2] = (uint8_t)(w >> 16);
-    out[3] = (uint8_t)(w >> 24);
-    w = HAL_GetUIDw1();
-    out[4] = (uint8_t)w;
-    out[5] = (uint8_t)(w >> 8);
-    out[6] = (uint8_t)(w >> 16);
-    out[7] = (uint8_t)(w >> 24);
-    w = HAL_GetUIDw2();
-    out[8] = (uint8_t)w;
-    out[9] = (uint8_t)(w >> 8);
-    out[10] = (uint8_t)(w >> 16);
-    out[11] = (uint8_t)(w >> 24);
 }
 
 int se_stm32_rand_seed(unsigned char *out, unsigned int sz)

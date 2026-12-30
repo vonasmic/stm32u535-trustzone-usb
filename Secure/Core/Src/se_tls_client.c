@@ -32,9 +32,7 @@
 #include "se_creds.h"
 #include "se_ram.h"
 #include "se_auth.h"
-#include "se_device_id.h"
 #include "se_manage.h"
-#include "se_ram.h"
 #include "main.h"
 #include <string.h>
 #include "wolfssl/ssl.h"
@@ -84,8 +82,7 @@ typedef enum {
     TLS_ST_WRITE_OTP,
     TLS_ST_READ_MANAGE,
     TLS_ST_WRITE_MANAGE,
-    TLS_ST_SHUTDOWN,
-    TLS_ST_ERROR
+    TLS_ST_SHUTDOWN
 } TlsState;
 
 volatile uint32_t se_tls_die;
@@ -461,21 +458,14 @@ void se_tls_reset_quiet(void)
     se_usb_tls_clear_rx();
     se_usb_tls_end_tls_wire();
     se_time_clear_synced();
+    /* No USB ASCII: host already sees TLS failure / arm refuse via SECURE_USB_ERR. */
     s_state = TLS_ST_IDLE;
     se_tls_state = (uint32_t)s_state;
 }
 
 void se_tls_abort(void)
 {
-    secure_qkd_discard();
-    tls_wipe_mode();
-    tls_wipe_ssl();
-    se_usb_tls_clear_rx();
-    se_usb_tls_end_tls_wire();
-    se_time_clear_synced();
-    /* No USB ASCII: host already sees TLS failure / arm refuse via SECURE_USB_ERR. */
-    s_state = TLS_ST_IDLE;
-    se_tls_state = (uint32_t)s_state;
+    se_tls_reset_quiet();
 }
 
 static void tls_line_begin(const char *s, TlsState next)
@@ -1119,10 +1109,6 @@ void se_tls_service_once(void)
 
     case TLS_ST_SHUTDOWN:
         tls_shutdown_service();
-        break;
-
-    case TLS_ST_ERROR:
-        se_tls_abort();
         break;
 
     default:

@@ -15,7 +15,6 @@
 void secure_otp_reset(void);
 void secure_otp_reset_pad(void);
 uint32_t secure_otp_encrypt_parse_request(const uint8_t *chunk, uint32_t len, uint32_t *consumed);
-uint32_t secure_otp_decrypt_parse_request(const uint8_t *chunk, uint32_t len, uint32_t *consumed);
 const uint8_t *secure_otp_request_pin(uint8_t *pin_len);
 uint32_t secure_otp_encrypt_msg_len(void);
 uint32_t secure_otp_decrypt_n_pads(void);

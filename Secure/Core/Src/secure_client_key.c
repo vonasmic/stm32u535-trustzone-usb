@@ -7,7 +7,6 @@
 #include "se_ram.h"
 #include "wolfssl/ssl.h"
 #include "wolfssl/wolfcrypt/memory.h"
-#include <string.h>
 
 int secure_client_key_load(WOLFSSL_CTX *ctx)
 {

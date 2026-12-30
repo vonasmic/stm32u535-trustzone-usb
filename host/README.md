@@ -6,7 +6,7 @@ Two things live in `host/tropic_model/`:
 
 | Binary | What it is | How you run it |
 | --- | --- | --- |
-| `test_a_session` … `test_l_end_cursor`, `brick_lab` | Unit gates A–L (+ brick lab). Default CTest suite. | `ctest` or `./run_all.sh` |
+| `test_a_session` … `test_m_nv_journal`, `test_time_floor`, `brick_lab` | Unit gates A–M, time floor, and brick lab. Default CTest suite. | `ctest` or `./run_all.sh` |
 | `se_host` | Simulated CDC device: firmware console + TLS over a PTY (`--tty`, default `/tmp/ttyACM0`). **Not** a CTest. | Start `model_server`, start Java, then `./se_host` |
 
 Restarting the model restores a fresh chip. A real TROPIC01 does not.
@@ -52,7 +52,7 @@ bash ../check_firmware_nm.sh /path/to/SE_firmware_Secure.elf
 
 ---
 
-## 3. Run the model tests (A–L)
+## 3. Run the tests (A–M and time floor)
 
 Each test gets a **fresh** `model_server` on `127.0.0.1:28992` (`libtropic/scripts/tropic01_model/model_cfg.yml`). Run them serial:
 
@@ -68,7 +68,7 @@ Or from `host/tropic_model/build` after `make`:
 bash ../run_all.sh
 ```
 
-`run_all.sh` (and `run_one.sh` / `run_direct.sh` / `run_cd.sh`) resolve the firmware tree from the script location. `run_all.sh` rebuilds and runs groups A–L plus `brick_lab`.
+`run_all.sh` resolves the firmware tree from the script location, rebuilds, and runs groups A–M, `test_time_floor`, and `brick_lab`.
 
 | Group | Binary | What it gates |
 | --- | --- | --- |
@@ -79,11 +79,13 @@ bash ../run_all.sh
 | E | `test_e_mcounter` | Monotonic cursor advance-before-use |
 | F | `test_f_mlkem` | ML-KEM provision / kem_ct / PIN-gated XOR |
 | G | `test_g_ingest` | QKD ingest / pad store |
-| H | `test_h_pairing` | Pairing-key install, SH0 invalidate, session uses new key, LOAD after NV wipe |
+| H | `test_h_pairing` | Pairing-key install, SH0 invalidate, session uses new key, PAIRING EXPORT wrap, wrong-password LOAD, LOAD after NV wipe |
 | I | `test_i_post_tls` | Production `secure_otp_session_feed` encrypt/decrypt consume, OTP reply with slot IDs, 100 KiB encrypt, remaining bytes, decrypt skip-ahead, almost-empty refuse |
 | J | `test_j_peers` | PEER NV add/remove/list, uplink item count `7+3n` |
 | K | `test_k_owner` | First-wins owner, REPLACE, unsigned MANAGE CREDS stream, NV ML-KEM |
 | L | `test_l_end_cursor` | Per-half end cursors, partial-fill quota, exhaust past the written end, NV vs Tropic mismatch, OWNER REPLACE clears ends |
+| M | `test_m_nv_journal` | NV journal append, torn records, cursor and time-floor folding, provision refused when the page is full |
+| time | `test_time_floor` | NV time floor written only after a committed TLS handshake (stubs `se_nv`; no model) |
 | brick | `brick_lab` | Config writes + occupied SH0 (**model only**) |
 
 Do **not** run MANAGE `KEYGEN` / `PAIRING`, PIN setup, or R-MEM writes on physical silicon until A–E, H, and L are green.
@@ -101,7 +103,7 @@ bash ../run_with_model.sh ./test_a_session \
 
 `se_host` is the host stand-in for the Secure firmware **device**. It talks to:
 
-- TROPIC01 **model** at `127.0.0.1:28992` (hardcoded in `port_posix.c`)
+- TROPIC01 **model** at `127.0.0.1:28992` by default (override with `--tropic-port`; tests also read `TROPIC_PORT`)
 - Host apps over a PTY, same console + TLS pipe as USB CDC on silicon
 
 It does **not** open TCP to SAE or USER. Lab USB ownership is a JSON file plus
@@ -206,7 +208,7 @@ After mTLS:
 
 Shared Secure + NonSecure sources (linked into `se_host`):
 
-`se_tropic.c`, `se_tropic_pin.c`, `se_tropic_aead.c`, `se_tropic_cursor.c`, `se_tropic_otp_xor.c`, `se_tropic_mlkem.c`, `se_tropic_session.c`, `se_nv.c`, `se_nv_peer.c`, `se_ram.c`, `se_xmallo.c`, `se_device_id.c`, `se_creds.c`, `se_owner.c`, `se_auth.c`, `se_manage.c`, `se_cert_spki.c`, `se_tls_user.c`, `secure_qkd_ingest.c`, `secure_otp.c`, `secure_client_key.c`, `se_usb_tls.c`, `se_tls_client.c`, `se_tls_nsc_callable.c`, `wc_port_time.c`, `tls_usb_io.c`.
+`se_tropic.c`, `se_tropic_pin.c`, `se_tropic_aead.c`, `se_tropic_cursor.c`, `se_tropic_otp_xor.c`, `se_tropic_mlkem.c`, `se_tropic_session.c`, `se_nv.c`, `se_nv_peer.c`, `se_ram.c`, `se_xmallo.c`, `se_device_id.c`, `se_creds.c`, `se_owner.c`, `se_auth.c`, `se_manage.c`, `se_pairing_wrap.c`, `se_cert_spki.c`, `se_tls_user.c`, `secure_qkd_ingest.c`, `secure_otp.c`, `secure_client_key.c`, `se_usb_tls.c`, `se_tls_client.c`, `se_tls_nsc_callable.c`, `wc_port_time.c`, `tls_usb_io.c`.
 
 Host-only (do not exist on silicon):
 
@@ -236,13 +238,14 @@ host/
     CMakeLists.txt        Shared runtime + tests + se_host
     download_deps.sh      Fetch wolfSSL / ed25519 into _deps/
     run_with_model.sh     CTest helper: model_server + one exe
-    run_all.sh            Rebuild + A–L + brick (script-relative firmware tree)
+    run_all.sh            Rebuild + A–M + time floor + brick (script-relative firmware tree)
     port_posix.c          Platform hooks (TCP, RAM NV, test AEAD key)
-    host_fw_mlkem.c       RAM stand-in for fw_mlkem_pk
-    host_usb_debug_stub.c stdout DEBUG for A–L tests
+    host_fw_mlkem.c       Host test ML-KEM public key
+    host_usb_debug_stub.c stdout DEBUG for A–M tests
     host_cdc/             USBX stubs + PTY CDC for se_host
     se_host_main.c        Device main (`--tty`)
-    test_a_session.c …    Groups A–L (`test_l_end_cursor.c`)
+    test_a_session.c …    Groups A–M (`test_m_nv_journal.c`)
+    test_time_floor.c     Time-floor test (no model)
     brick_lab.c           Irreversible config writes (model only)
     sae_qkd.c             SAE-side pad seal helper for tests
 ```

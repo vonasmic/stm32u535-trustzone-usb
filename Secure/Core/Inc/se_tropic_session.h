@@ -27,15 +27,12 @@
 uint32_t se_tropic_client_hash_read(uint8_t out48[SE_TROPIC_CLIENT_HASH_LEN]);
 
 /**
- * Sign the session binding and stream the v4 uplink through @p write.
+ * Sign the session binding and stream the v5 uplink through @p write.
  * @p write receives the same @p ctx on each call.
  * @p exporter is wiped after it is hashed into the signed digest.
  * @return 0 on success, -1 on failure.
  */
 int se_tropic_session_uplink(uint8_t exporter[SE_TROPIC_EXPORTER_LEN],
                              secure_stream_write_fn write, void *ctx);
-
-/** Hex-dump the embedded TROPIC01 certificate; non-zero if none is embedded. */
-uint32_t se_tropic_cert_dump(void);
 
 #endif /* SE_TROPIC_SESSION_H */

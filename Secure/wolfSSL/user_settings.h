@@ -52,7 +52,7 @@ extern "C" {
 #define WOLF_CONF_SHA2_512        0
 #define WOLF_CONF_SHA3            1
 #define WOLF_CONF_PSK             0
-#define WOLF_CONF_PWDBASED        0
+#define WOLF_CONF_PWDBASED        1
 #define WOLF_CONF_KEEP_PEER_CERT  1
 #define WOLF_CONF_BASE64_ENCODE   0
 #define WOLF_CONF_OPENSSL_EXTRA   0
@@ -365,6 +365,10 @@ extern "C" {
 #if defined(WOLF_CONF_PWDBASED) && WOLF_CONF_PWDBASED == 0
     #define NO_PWDBASED
 #endif
+/* PAIRING EXPORT uses PBKDF2 only. PKCS#8/#12 and PBKDF1 would pull extra ASN. */
+#define NO_PKCS12
+#define NO_PKCS8
+#define NO_PBKDF1
 #if defined(WOLF_CONF_KEEP_PEER_CERT) && WOLF_CONF_KEEP_PEER_CERT == 1
     #define KEEP_PEER_CERT
 #endif

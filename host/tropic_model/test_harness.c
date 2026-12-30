@@ -31,7 +31,7 @@ void host_crypto_deinit(void)
 }
 
 lt_ret_t host_otp_xor_message(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len,
-                              const uint8_t *add, uint8_t add_len, const uint8_t *msg,
+                              const uint8_t *msg,
                               uint16_t len, uint8_t *out, se_nv_otp_dir_t dir,
                               const uint16_t *req_slots, uint16_t req_slots_n,
                               uint16_t *slot_used)
@@ -51,12 +51,12 @@ lt_ret_t host_otp_xor_message(lt_handle_t *h, const uint8_t *pin, uint8_t pin_le
         if ((req_slots != NULL) || (req_slots_n != 0U)) {
             return LT_PARAM_ERR;
         }
-        ret = se_tropic_otp_xor_open(h, pin, pin_len, add, add_len, dir, (uint32_t)len, 0U);
+        ret = se_tropic_otp_xor_open(h, pin, pin_len, dir, (uint32_t)len, 0U);
     } else {
         if ((req_slots == NULL) || (req_slots_n == 0U)) {
             return LT_PARAM_ERR;
         }
-        ret = se_tropic_otp_xor_open(h, pin, pin_len, add, add_len, dir, 0U, (uint32_t)req_slots_n);
+        ret = se_tropic_otp_xor_open(h, pin, pin_len, dir, 0U, (uint32_t)req_slots_n);
     }
     if (ret != LT_OK) {
         return ret;

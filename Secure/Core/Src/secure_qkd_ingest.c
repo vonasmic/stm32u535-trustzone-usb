@@ -66,6 +66,21 @@ void secure_qkd_discard(void)
     qkd_wipe();
 }
 
+static lt_handle_t *qkd_session(void)
+{
+    lt_handle_t *h;
+
+    if (se_tropic_init_session() != SE_TROPIC_OK) {
+        qkd_wipe();
+        return NULL;
+    }
+    h = se_tropic_handle();
+    if (h == NULL) {
+        qkd_wipe();
+    }
+    return h;
+}
+
 /**
  * Commit the item at index s_keys_done (0 = kem_ct, 1 = decrypt_half,
  * 2 = pad_plain, else pad). Zero-length pads are a no-op. Caller increments
@@ -81,13 +96,8 @@ static uint32_t qkd_commit_item(uint16_t item_len)
             qkd_wipe();
             return SECURE_QKD_PARSE;
         }
-        if (se_tropic_init_session() != SE_TROPIC_OK) {
-            qkd_wipe();
-            return SECURE_QKD_STORE;
-        }
-        h = se_tropic_handle();
+        h = qkd_session();
         if (h == NULL) {
-            qkd_wipe();
             return SECURE_QKD_STORE;
         }
         ret = se_tropic_kem_ct_write(h, s_item);
@@ -105,13 +115,8 @@ static uint32_t qkd_commit_item(uint16_t item_len)
             qkd_wipe();
             return SECURE_QKD_PARSE;
         }
-        if (se_tropic_init_session() != SE_TROPIC_OK) {
-            qkd_wipe();
-            return SECURE_QKD_STORE;
-        }
-        h = se_tropic_handle();
+        h = qkd_session();
         if (h == NULL) {
-            qkd_wipe();
             return SECURE_QKD_STORE;
         }
         ret = se_tropic_qkd_arm_halves(h, s_item[0]);
@@ -134,13 +139,8 @@ static uint32_t qkd_commit_item(uint16_t item_len)
         }
         pad_plain = se_u16le(s_item);
         wc_ForceZero(s_item, sizeof(s_item));
-        if (se_tropic_init_session() != SE_TROPIC_OK) {
-            qkd_wipe();
-            return SECURE_QKD_STORE;
-        }
-        h = se_tropic_handle();
+        h = qkd_session();
         if (h == NULL) {
-            qkd_wipe();
             return SECURE_QKD_STORE;
         }
         chip_max = se_tropic_get_rmem_slot_plaintext_max_size(h);
@@ -168,13 +168,8 @@ static uint32_t qkd_commit_item(uint16_t item_len)
         return SECURE_QKD_PARSE;
     }
 
-    if (se_tropic_init_session() != SE_TROPIC_OK) {
-        qkd_wipe();
-        return SECURE_QKD_STORE;
-    }
-    h = se_tropic_handle();
+    h = qkd_session();
     if (h == NULL) {
-        qkd_wipe();
         return SECURE_QKD_STORE;
     }
     ret = se_tropic_qkd_store(h, (uint16_t)(s_keys_done - 3U), s_item, item_len);

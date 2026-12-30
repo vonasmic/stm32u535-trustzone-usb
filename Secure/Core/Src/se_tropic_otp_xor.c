@@ -94,7 +94,7 @@ static lt_ret_t decrypt_qkd_pad_image(const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN],
     }
     return ret;
 }
-lt_ret_t se_tropic_OTP_xor_consume(lt_handle_t *h, se_nv_otp_dir_t dir,
+lt_ret_t se_tropic_otp_xor_consume(lt_handle_t *h, se_nv_otp_dir_t dir,
                                const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN],
                                const uint8_t *msg, uint16_t len, uint8_t *out)
 {
@@ -286,7 +286,7 @@ lt_ret_t se_tropic_otp_bytes_remaining(lt_handle_t *h, se_nv_otp_dir_t dir, uint
 }
 
 lt_ret_t se_tropic_otp_xor_open(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len,
-                                    const uint8_t *add, uint8_t add_len, se_nv_otp_dir_t dir,
+                                    se_nv_otp_dir_t dir,
                                     uint32_t msg_len, uint32_t n_pads)
 {
     uint32_t raw_slot = 0U;
@@ -304,7 +304,7 @@ lt_ret_t se_tropic_otp_xor_open(lt_handle_t *h, const uint8_t *pin, uint8_t pin_
         return LT_PARAM_ERR;
     }
 
-    ret = se_tropic_mlkem_key_open(h, pin, pin_len, add, add_len);
+    ret = se_tropic_mlkem_key_open(h, pin, pin_len);
     if (ret != LT_OK) {
         return ret;
     }
@@ -486,7 +486,7 @@ lt_ret_t se_tropic_otp_xor_pad(lt_handle_t *h, const uint16_t *req_slot, const u
         return ret;
     }
 
-    ret = se_tropic_OTP_xor_consume(h, s_otp_xor.dir, s_otp_xor.ss, msg, take, out);
+    ret = se_tropic_otp_xor_consume(h, s_otp_xor.dir, s_otp_xor.ss, msg, take, out);
     if (ret != LT_OK) {
         wc_ForceZero(out, take);
         return ret;

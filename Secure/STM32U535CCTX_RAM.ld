@@ -132,6 +132,7 @@ SECTIONS
   {
     _sdata = .;        /* create a global symbol at data start */
     *(.data)           /* .data sections */
+    KEEP(*(.data.se_xmallo_mldsa_flags)) /* Debugger-visible ML-DSA build flags */
     *(.data*)          /* .data* sections */
 
     _edata = .;        /* define a global symbol at data end */

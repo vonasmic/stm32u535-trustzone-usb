@@ -145,7 +145,7 @@ int main(void)
         uint16_t view_len = 0U;
 
         TEST_ASSERT_EQ(se_tropic_kem_init_probe(), SE_TROPIC_OK, "slot 510 empty before KEM INIT");
-        TEST_ASSERT_EQ(se_tropic_kem_init_confirm(pin, 8U, NULL, 0U), SE_TROPIC_OK, "KEM INIT");
+        TEST_ASSERT_EQ(se_tropic_kem_init_confirm(pin, 8U), SE_TROPIC_OK, "KEM INIT");
         TEST_ASSERT_EQ(se_tropic_kem_init_probe(), SE_TROPIC_SLOT_OCC, "slot 510 occupied");
         TEST_ASSERT_EQ(se_tropic_mlkem_pub_view(&view, &view_len), SE_TROPIC_OK, "kem pub before replace");
         TEST_ASSERT_EQ(view_len, (uint16_t)SE_TROPIC_MLKEM_PK_LEN, "kem pub len");

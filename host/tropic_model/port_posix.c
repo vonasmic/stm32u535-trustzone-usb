@@ -104,13 +104,6 @@ unsigned int se_tropic_port_mlkem_pk_len(void)
     return host_fw_mlkem_pk_len;
 }
 
-void se_tropic_port_print_chip_id(const lt_chip_id_t *chip_id)
-{
-    /* Upstream lt_print_chip_id can smash a 35-byte scratch on some fields. */
-    (void)chip_id;
-    se_tropic_log("TROPIC chip_id ok");
-}
-
 static uint8_t s_nv_page[SE_NV_PAGE_SIZE];
 static uint8_t s_creds_page[SE_CREDS_PAGE_SIZE];
 static uint8_t s_nv_inited;
@@ -225,16 +218,6 @@ lt_ret_t se_tropic_port_creds_page_write(const uint8_t src[SE_CREDS_PAGE_SIZE])
     return LT_OK;
 }
 
-lt_ret_t se_tropic_port_nv_raw_read(uint8_t *dst, uint16_t len)
-{
-    if ((dst == NULL) || (len == 0U) || (len > SE_NV_PAGE_SIZE)) {
-        return LT_PARAM_ERR;
-    }
-    nv_host_ensure();
-    (void)memcpy(dst, s_nv_page, len);
-    return LT_OK;
-}
-
 lt_ret_t se_tropic_port_nv_raw_write(const uint8_t *src, uint16_t len)
 {
     if ((src == NULL) || (len == 0U) || (len > SE_NV_PAGE_SIZE)) {
@@ -264,27 +247,13 @@ lt_ret_t se_tropic_port_dwk(uint8_t out[SE_NV_DWK_LEN])
     return LT_OK;
 }
 
-void se_tropic_port_device_id(uint8_t out[SE_DEVICE_ID_LEN])
-{
-    static const uint8_t k_id[SE_DEVICE_ID_LEN] = {
-        'H', 'O', 'S', 'T', '-', 'T', 'E', 'S', 'T', '-', 'I', 'D'};
-
-    if (out == NULL) {
-        return;
-    }
-    (void)memcpy(out, k_id, SE_DEVICE_ID_LEN);
-}
-
 lt_ret_t se_tropic_port_nv_random(uint8_t *out, uint16_t len)
 {
     if ((out == NULL) || (len == 0U)) {
         return LT_PARAM_ERR;
     }
     if (getentropy(out, len) != 0) {
-        uint16_t i;
-        for (i = 0U; i < len; i++) {
-            out[i] = (uint8_t)(rand() & 0xff);
-        }
+        return LT_HAL_ERROR;
     }
     return LT_OK;
 }

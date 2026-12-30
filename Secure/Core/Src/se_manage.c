@@ -7,11 +7,11 @@
 #include "se_le.h"
 #include "se_nv.h"
 #include "se_owner.h"
+#include "se_pairing_wrap.h"
 #include "se_ram.h"
 #include "se_tropic.h"
 #include "se_tropic_mlkem.h"
 #include "wolfssl/wolfcrypt/memory.h"
-#include <stdlib.h>
 #include <string.h>
 
 static uint8_t *s_buf;
@@ -97,11 +97,6 @@ static void set_msg(char *msg, uint16_t cap, const char *s)
     msg[n] = '\0';
 }
 
-static int pin_ok(const uint8_t *pin, uint8_t pin_len)
-{
-    return se_tropic_pin_ascii_ok(pin, pin_len);
-}
-
 static void hex_encode(const uint8_t *in, uint32_t n, char *out)
 {
     static const char digits[] = "0123456789abcdef";
@@ -113,28 +108,30 @@ static void hex_encode(const uint8_t *in, uint32_t n, char *out)
     }
 }
 
-/** {@code PAIRING ok <slot> <64 hex priv> <64 hex pub>} (142 ASCII bytes). */
-static void pairing_ok_msg(char *msg, uint16_t cap, uint8_t slot, const uint8_t priv[32],
-                           const uint8_t pub[32])
+static int parse_pairing_pw(const uint8_t *body, uint16_t body_len, const uint8_t **pw,
+                            uint8_t *pw_len, const uint8_t **rest, uint16_t *rest_len)
 {
-    static const char prefix[] = "PAIRING ok ";
-    size_t n;
+    uint8_t n;
 
-    if ((msg == NULL) || (cap < 143U) || (priv == NULL) || (pub == NULL) || (slot < 1U) ||
-        (slot > 3U)) {
-        set_msg(msg, cap, "PAIRING ok");
-        return;
+    if ((body == NULL) || (body_len < 1U) || (pw == NULL) || (pw_len == NULL)) {
+        return -1;
     }
-    n = sizeof(prefix) - 1U;
-    (void)memcpy(msg, prefix, n);
-    msg[n++] = (char)('0' + slot);
-    msg[n++] = ' ';
-    hex_encode(priv, 32U, msg + n);
-    n += 64U;
-    msg[n++] = ' ';
-    hex_encode(pub, 32U, msg + n);
-    n += 64U;
-    msg[n] = '\0';
+    n = body[0];
+    if ((n < SE_OWNER_PW_MIN) || (n > SE_OWNER_PW_MAX) || (body_len < (uint16_t)(1U + n))) {
+        return -1;
+    }
+    if (se_owner_pw_ok(body + 1U, n) == 0) {
+        return -1;
+    }
+    *pw = body + 1U;
+    *pw_len = n;
+    if (rest != NULL) {
+        *rest = body + 1U + n;
+    }
+    if (rest_len != NULL) {
+        *rest_len = (uint16_t)(body_len - 1U - n);
+    }
+    return 0;
 }
 
 static uint32_t tropic_map(uint32_t st, char *msg, uint16_t cap, const char *ok,
@@ -302,35 +299,77 @@ static uint32_t do_pairing(const uint8_t *body, uint16_t body_len, char *msg, ui
         return SE_MANAGE_PARSE;
     }
     st = se_create_pairing_key_to_tropic(body[0]);
-    if (st != SE_TROPIC_OK) {
-        return tropic_map(st, msg, msg_cap, "PAIRING ok", "PAIRING failed");
+    if (st == SE_TROPIC_PAIRING_PRESENT) {
+        set_msg(msg, msg_cap, "pairing present");
+        return SE_MANAGE_ERR;
     }
-    {
-        uint8_t slot = 0U;
-        uint8_t priv[32];
-        uint8_t pub[32];
+    return tropic_map(st, msg, msg_cap, "PAIRING ok", "PAIRING failed");
+}
 
-        if (se_tropic_pairing_export(&slot, priv, pub) != SE_TROPIC_OK) {
-            wc_ForceZero(priv, sizeof(priv));
-            set_msg(msg, msg_cap, "PAIRING ok");
-            return SE_MANAGE_OK;
-        }
-        pairing_ok_msg(msg, msg_cap, slot, priv, pub);
+static uint32_t do_pairing_export(const uint8_t *body, uint16_t body_len, char *msg,
+                                  uint16_t msg_cap)
+{
+    const uint8_t *pw = NULL;
+    uint8_t pw_len = 0U;
+    uint16_t rest_len = 0U;
+    uint8_t slot = 0U;
+    uint8_t priv[32];
+    uint8_t pub[32];
+    uint8_t blob[SE_PAIRING_WRAP_BLOB_LEN];
+    uint16_t blob_len = 0U;
+    char hex[(SE_PAIRING_WRAP_BLOB_LEN * 2U) + 1U];
+
+    if ((parse_pairing_pw(body, body_len, &pw, &pw_len, NULL, &rest_len) != 0) ||
+        (rest_len != 0U)) {
+        set_msg(msg, msg_cap, "bad PAIRING EXPORT");
+        return SE_MANAGE_PARSE;
+    }
+    if ((msg == NULL) || (msg_cap < (uint16_t)((SE_PAIRING_WRAP_BLOB_LEN * 2U) + 1U))) {
+        set_msg(msg, msg_cap, "PAIRING EXPORT failed");
+        return SE_MANAGE_ERR;
+    }
+    if (se_tropic_pairing_export(&slot, priv, pub) != SE_TROPIC_OK) {
         wc_ForceZero(priv, sizeof(priv));
         wc_ForceZero(pub, sizeof(pub));
+        set_msg(msg, msg_cap, "PAIRING EXPORT failed");
+        return SE_MANAGE_ERR;
     }
+    if (se_pairing_wrap(pw, pw_len, slot, priv, pub, blob, (uint16_t)sizeof(blob), &blob_len) !=
+        LT_OK) {
+        wc_ForceZero(priv, sizeof(priv));
+        wc_ForceZero(pub, sizeof(pub));
+        wc_ForceZero(blob, sizeof(blob));
+        set_msg(msg, msg_cap, "PAIRING EXPORT failed");
+        return SE_MANAGE_ERR;
+    }
+    wc_ForceZero(priv, sizeof(priv));
+    wc_ForceZero(pub, sizeof(pub));
+    hex_encode(blob, blob_len, hex);
+    hex[blob_len * 2U] = '\0';
+    wc_ForceZero(blob, sizeof(blob));
+    set_msg(msg, msg_cap, hex);
+    wc_ForceZero(hex, sizeof(hex));
     return SE_MANAGE_OK;
 }
 
 static uint32_t do_pairing_load(const uint8_t *body, uint16_t body_len, char *msg,
                                 uint16_t msg_cap)
 {
+    const uint8_t *pw = NULL;
+    const uint8_t *blob = NULL;
+    uint8_t pw_len = 0U;
+    uint16_t blob_len = 0U;
     uint8_t have_slot = 0U;
     uint8_t have_priv[32];
     uint8_t have_pub[32];
+    uint8_t slot = 0U;
+    uint8_t priv[32];
+    uint8_t pub[32];
     lt_ret_t nv;
+    uint32_t st;
 
-    if ((body == NULL) || (body_len != 65U) || (body[0] < 1U) || (body[0] > 3U)) {
+    if ((parse_pairing_pw(body, body_len, &pw, &pw_len, &blob, &blob_len) != 0) ||
+        (blob_len != (uint16_t)SE_PAIRING_WRAP_BLOB_LEN)) {
         set_msg(msg, msg_cap, "bad PAIRING LOAD");
         return SE_MANAGE_PARSE;
     }
@@ -345,8 +384,16 @@ static uint32_t do_pairing_load(const uint8_t *body, uint16_t body_len, char *ms
         set_msg(msg, msg_cap, "PAIRING LOAD failed");
         return SE_MANAGE_ERR;
     }
-    return tropic_map(se_tropic_pairing_load(body[0], body + 1U, body + 33U), msg, msg_cap,
-                      "PAIRING LOAD ok", "PAIRING LOAD failed");
+    if (se_pairing_unwrap(pw, pw_len, blob, blob_len, &slot, priv, pub) != LT_OK) {
+        wc_ForceZero(priv, sizeof(priv));
+        wc_ForceZero(pub, sizeof(pub));
+        set_msg(msg, msg_cap, "PAIRING LOAD failed");
+        return SE_MANAGE_ERR;
+    }
+    st = se_tropic_pairing_load(slot, priv, pub);
+    wc_ForceZero(priv, sizeof(priv));
+    wc_ForceZero(pub, sizeof(pub));
+    return tropic_map(st, msg, msg_cap, "PAIRING LOAD ok", "PAIRING LOAD failed");
 }
 
 static uint32_t do_owner_replace(const uint8_t *body, uint16_t body_len, char *msg,
@@ -527,15 +574,10 @@ uint32_t se_manage_apply(uint8_t cmd, const uint8_t *pin, uint8_t pin_len,
 {
     uint32_t st;
 
-    if ((cmd == SE_MANAGE_KEM_INIT) && (pin_len != 0U) && (pin_ok(pin, pin_len) == 0)) {
-        set_msg(msg, msg_cap, "bad PIN");
-        return SE_MANAGE_PARSE;
-    }
-
     switch (cmd) {
     case SE_MANAGE_KEM_INIT:
-        if (pin_ok(pin, pin_len) == 0) {
-            set_msg(msg, msg_cap, "PIN required");
+        if (se_tropic_pin_ascii_ok(pin, pin_len) == 0) {
+            set_msg(msg, msg_cap, (pin_len != 0U) ? "bad PIN" : "PIN required");
             return SE_MANAGE_PARSE;
         }
         if ((body != NULL) && (body_len != 0U)) {
@@ -546,7 +588,7 @@ uint32_t se_manage_apply(uint8_t cmd, const uint8_t *pin, uint8_t pin_len,
         if (st != SE_TROPIC_OK) {
             return tropic_map(st, msg, msg_cap, "", "KEM INIT failed");
         }
-        return tropic_map(se_tropic_kem_init_confirm(pin, pin_len, NULL, 0U), msg, msg_cap,
+        return tropic_map(se_tropic_kem_init_confirm(pin, pin_len), msg, msg_cap,
                           "KEM INIT ok", "KEM INIT failed");
     case SE_MANAGE_KEYGEN:
         if (pin_len != 0U) {
@@ -600,6 +642,12 @@ uint32_t se_manage_apply(uint8_t cmd, const uint8_t *pin, uint8_t pin_len,
             return SE_MANAGE_PARSE;
         }
         return do_pairing_load(body, body_len, msg, msg_cap);
+    case SE_MANAGE_PAIRING_EXPORT:
+        if (pin_len != 0U) {
+            set_msg(msg, msg_cap, "bad PAIRING EXPORT");
+            return SE_MANAGE_PARSE;
+        }
+        return do_pairing_export(body, body_len, msg, msg_cap);
     default:
         set_msg(msg, msg_cap, "bad command");
         return SE_MANAGE_BAD_CMD;

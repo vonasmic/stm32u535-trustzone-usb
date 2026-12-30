@@ -6,8 +6,6 @@
 #include "se_cert_spki.h"
 #include "se_nv.h"
 #include "se_owner.h"
-#include "se_tropic.h"
-#include "se_tropic_port.h"
 #include "se_ram.h"
 #include <string.h>
 #include <wolfssl/wolfcrypt/settings.h>
@@ -86,7 +84,7 @@ lt_ret_t se_device_id_ensure(void)
 int se_device_id_export_private_der(uint8_t *out, uint16_t cap)
 {
     int n;
-    if ((out == NULL) || (cap < 6016u)) {
+    if ((out == NULL) || (cap < SE_DEVICE_ID_PRIV_DER_MIN)) {
         return -1;
     }
     if (id_load_sk() != LT_OK) {

@@ -6,7 +6,7 @@
  * se_tropic_decrypt_storage_blob):
  *   version(1) || nonce(12) || ct || tag(16)
  *
- * Three keys/AAD bindings share that frame and are easy to confuse:
+ * Four keys/AAD bindings share that frame and are easy to confuse:
  *
  *   MCU sealed      Key from secure_dwk (MCU flash); binding = slot LE.
  *                   PIN NVM / kem_ct bound to this board only. MCU NV is not AEAD'd.
@@ -37,7 +37,7 @@ extern "C" {
 
 /* ---- slot map -------------------------------------------------------- */
 
-/** First keystream slot. */
+/** Wipe starts here; pads start at slot 3. */
 #ifndef SE_TROPIC_QKD_SLOT_BASE
 #define SE_TROPIC_QKD_SLOT_BASE 0u
 #endif
@@ -96,7 +96,6 @@ extern "C" {
 #define SE_TROPIC_RMEM_SLOT_MAX      475u
 #define SE_TROPIC_RMEM_PLAIN_MAX     (SE_TROPIC_RMEM_SLOT_MAX - SE_TROPIC_RMEM_OVERHEAD)
 #define SE_TROPIC_RMEM_BLOB_MAX      SE_TROPIC_RMEM_SLOT_MAX
-/** Generic storage-blob plaintext cap (R-MEM slot minus AEAD overhead). */
 #define SE_TROPIC_STORAGE_PLAIN_MAX  8096u
 
 /**
@@ -148,11 +147,7 @@ static inline void write_storage_slot_binding(uint16_t slot, uint8_t out[2])
     se_put_u16le(out, slot);
 }
 
-/**
- * AES-GCM encrypt @p plain into a storage blob: version||nonce||ciphertext||tag.
- * Used for R-MEM slot images and other device-bound blobs (e.g. MCU NV).
- * @param blob_len in: capacity, out: blob length
- */
+/** AES-GCM blob: version||nonce||ciphertext||tag; @p blob_len is capacity in, length out. */
 lt_ret_t se_tropic_encrypt_storage_blob(const uint8_t key[SE_TROPIC_RMEM_AES_KEY_LEN],
                                         const uint8_t *binding, uint16_t binding_len,
                                         const uint8_t *plain, uint16_t plain_len,
@@ -284,7 +279,6 @@ lt_ret_t se_tropic_kem_ct_read(lt_handle_t *h, uint8_t ct[SE_TROPIC_KEM_CT_LEN])
 /**
  * Arm Tropic mcounter for @p dir at @p start_slot (must be a keystream slot).
  */
-lt_ret_t se_tropic_qkd_cursor_init(lt_handle_t *h, se_nv_otp_dir_t dir, uint16_t start_slot);
 
 /**
  * Read next keystream slot for @p dir: MCU NV is authoritative; Tropic
@@ -306,7 +300,7 @@ lt_ret_t se_tropic_qkd_cursor_advance(lt_handle_t *h, se_nv_otp_dir_t dir);
  * into @p out. @p len must be <= plain_max. Caller supplies an opened ML-KEM
  * shared secret.
  */
-lt_ret_t se_tropic_OTP_xor_consume(lt_handle_t *h, se_nv_otp_dir_t dir,
+lt_ret_t se_tropic_otp_xor_consume(lt_handle_t *h, se_nv_otp_dir_t dir,
                                const uint8_t ss[SE_TROPIC_MLKEM_SS_LEN],
                                const uint8_t *msg, uint16_t len, uint8_t *out);
 
@@ -319,7 +313,7 @@ lt_ret_t se_tropic_OTP_xor_consume(lt_handle_t *h, se_nv_otp_dir_t dir,
  * DECRYPT uses @p n_pads (encrypt-reply pad count); @p msg_len is ignored.
  */
 lt_ret_t se_tropic_otp_xor_open(lt_handle_t *h, const uint8_t *pin, uint8_t pin_len,
-                                    const uint8_t *add, uint8_t add_len, se_nv_otp_dir_t dir,
+                                    se_nv_otp_dir_t dir,
                                     uint32_t msg_len, uint32_t n_pads);
 
 uint16_t se_tropic_otp_xor_pad_max(void);
