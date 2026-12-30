@@ -6,6 +6,7 @@
 #include "se_manage.h"
 #include "se_pairing_wrap.h"
 #include "se_tropic.h"
+#include "se_tropic_mlkem.h"
 #include "se_tropic_port.h"
 #include "se_nv.h"
 #include "libtropic_user_config.h"
@@ -93,8 +94,10 @@ int main(void)
     uint8_t bad_load[1U + 8U + SE_PAIRING_WRAP_BLOB_LEN];
     uint8_t plain_load[1U + 8U + 65U];
     uint8_t slot2 = 2U;
+    uint8_t reset_body = 0U;
     static const uint8_t export_pw[] = "exportpw";
     static const uint8_t short_pw[] = "shortpw";
+    static const uint8_t kem_pin[] = "pin-1234";
 
     setvbuf(stdout, NULL, _IONBF, 0);
     if (host_crypto_init() != 0) {
@@ -250,6 +253,48 @@ int main(void)
     TEST_ASSERT(strcmp(manage_msg, "PAIRING LOAD ok") == 0, "LOAD ok reply");
     st = se_tropic_ping();
     TEST_ASSERT_EQ(st, SE_TROPIC_OK, "ping after pairing LOAD");
+
+    TEST_ASSERT_EQ(se_tropic_kem_init_probe(), SE_TROPIC_OK, "slot 510 empty before KEM INIT");
+    TEST_ASSERT_EQ(se_tropic_kem_init_confirm(kem_pin, 8U), SE_TROPIC_OK, "KEM INIT");
+    TEST_ASSERT_EQ(se_tropic_kem_init_probe(), SE_TROPIC_SLOT_OCC, "slot 510 occupied");
+
+    se_tropic_deinit_session();
+    se_tropic_pairing_unload();
+    TEST_ASSERT_EQ(se_nv_clear_pairing(), LT_OK, "simulate MCU rewrite before reset checks");
+    TEST_ASSERT_EQ(se_tropic_init_session(), SE_TROPIC_ERR, "L3 down after pairing NV wipe");
+
+    manage_msg[0] = '\0';
+    st = se_manage_apply(SE_MANAGE_TROPIC_RESET, NULL, 0U, NULL, 0U, manage_msg,
+                         (uint16_t)sizeof(manage_msg));
+    TEST_ASSERT_EQ(st, SE_MANAGE_ERR, "TROPIC RESET fails without L3");
+
+    manage_msg[0] = '\0';
+    st = se_manage_apply(SE_MANAGE_PAIRING_LOAD, NULL, 0U, load_body, (uint16_t)sizeof(load_body),
+                         manage_msg, (uint16_t)sizeof(manage_msg));
+    TEST_ASSERT_EQ(st, SE_MANAGE_OK, "LOAD after rewrite");
+    TEST_ASSERT_EQ(se_tropic_kem_init_probe(), SE_TROPIC_SLOT_OCC,
+                   "PAIRING LOAD does not wipe occupied slot 510");
+
+    manage_msg[0] = '\0';
+    st = se_manage_apply(SE_MANAGE_TROPIC_RESET, kem_pin, 8U, NULL, 0U, manage_msg,
+                         (uint16_t)sizeof(manage_msg));
+    TEST_ASSERT_EQ(st, SE_MANAGE_PARSE, "TROPIC RESET rejects a PIN");
+
+    manage_msg[0] = '\0';
+    st = se_manage_apply(SE_MANAGE_TROPIC_RESET, NULL, 0U, &reset_body, 1U, manage_msg,
+                         (uint16_t)sizeof(manage_msg));
+    TEST_ASSERT_EQ(st, SE_MANAGE_PARSE, "TROPIC RESET rejects a non-empty body");
+
+    manage_msg[0] = '\0';
+    st = se_manage_apply(SE_MANAGE_TROPIC_RESET, NULL, 0U, NULL, 0U, manage_msg,
+                         (uint16_t)sizeof(manage_msg));
+    TEST_ASSERT_EQ(st, SE_MANAGE_OK, "MANAGE TROPIC RESET");
+    TEST_ASSERT(strcmp(manage_msg, "TROPIC RESET ok") == 0, "TROPIC RESET ok reply");
+    TEST_ASSERT_EQ(se_tropic_kem_init_probe(), SE_TROPIC_OK, "slot 510 empty after TROPIC RESET");
+    TEST_ASSERT_EQ(se_tropic_kem_init_confirm(kem_pin, 8U), SE_TROPIC_OK, "KEM INIT after reset");
+    st = se_tropic_ping();
+    TEST_ASSERT_EQ(st, SE_TROPIC_OK, "ping after TROPIC RESET");
+
     se_tropic_deinit_session();
     wc_ForceZero(priv, sizeof(priv));
     wc_ForceZero(blob, sizeof(blob));

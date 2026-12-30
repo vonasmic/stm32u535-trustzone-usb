@@ -116,12 +116,13 @@ To replace an occupied P-256 key:
 MANAGE <unix>    # KEYGEN
 ```
 
-Optional, **irreversible** on silicon (MANAGE cmd 8). The pairing private key stays in the token; the reply is `PAIRING ok`. Before a reflash you **must** run UserApp `PAIRING EXPORT` (best just before the reflash): the token returns a password-wrapped blob and UserApp writes `pairing-key.hex`. Without that export, L3 pairing is lost after an MCU erase. After the erase, `OWNER SET` then MANAGE cmd 9 (`PAIRING LOAD`) restores L3 only. UserApp deletes the file only after a successful LOAD; a failed LOAD keeps the file.
+Optional, **irreversible** on silicon (MANAGE cmd 8). The pairing private key stays in the token; the reply is `PAIRING ok`. Before a reflash you **must** run UserApp `PAIRING EXPORT` (best just before the reflash): the token returns a password-wrapped blob and UserApp writes `pairing-key.hex`. Without that export, L3 pairing is lost after an MCU erase. After the erase, UserApp `INIT PROD` can reuse `pairing-key.hex`: it enrolls a new owner, restores L3, wipes leftover Tropic user data, and finishes enrollment with a new PIN. Standalone `PAIRING LOAD` still restores L3 only and does not wipe Tropic. UserApp deletes the file only after a successful LOAD or a successful full INIT PROD restore; a failed attempt keeps the file.
 
 ```text
 MANAGE <unix>    # PAIRING, body = slot 1–3
 MANAGE <unix>    # PAIRING EXPORT, body = pw_len | password
 MANAGE <unix>    # PAIRING LOAD, body = pw_len | password | blob (after reflash)
+MANAGE <unix>    # TROPIC RESET (INIT PROD restore; empty body)
 ```
 
 ### 7. First USER peers, then first SAE provision
@@ -253,7 +254,7 @@ STM32_Programmer_CLI.exe -c port=SWD mode=HOTPLUG -unlockrdp1 $env:OEM1_W0 $env:
 STM32_Programmer_CLI.exe -c port=SWD mode=HOTPLUG -ob RDP=0xAA
 ```
 
-Check `-ob displ` (`RDP: 0xAA`, `BOOT_LOCK`). The board is now new to the system. Run [First run](#first-run-new-board-or-after-a-flash-map-change) steps [3](#3-program-both-images) to 7 again. This mass erase wipes the pairing private key. **Before** the erase you must already have run `PAIRING EXPORT`. TROPIC01 keeps its pairing slot, so after `OWNER SET` restore L3 with `PAIRING LOAD` from the exported `pairing-key.hex` blob and the export password ([step 6](#6-one-time-chip-state)). Then lock again.
+Check `-ob displ` (`RDP: 0xAA`, `BOOT_LOCK`). The board is now new to the system. Run [First run](#first-run-new-board-or-after-a-flash-map-change) steps [3](#3-program-both-images) to 7 again. This mass erase wipes the pairing private key. **Before** the erase you must already have run `PAIRING EXPORT`. TROPIC01 keeps its pairing slot, so after programming run UserApp `INIT PROD` and reuse the exported `pairing-key.hex` blob ([step 6](#6-one-time-chip-state)). Then lock again.
 
 **Clearing the keys.** At level 0, write `0xFFFFFFFF 0xFFFFFFFF` with `-lockrdp1` and `-lockrdp2`. `OEM2KEY` can also be cleared at level 0.5.
 
@@ -263,10 +264,10 @@ References: ST AN5347 (RDP with OEM keys, regression steps), ST AN5156 (RDP leve
 
 ## Subsequent runs
 
-No option-byte rewrite unless the flash map changed. Re-flash with the same erase-all, then program both images, when firmware changed. That blanks creds and NV, including the pairing private key. A reset does not. Before that erase you must run `PAIRING EXPORT`. After programming, run `OWNER SET` then `PAIRING LOAD` to restore L3.
+No option-byte rewrite unless the flash map changed. Re-flash with the same erase-all, then program both images, when firmware changed. That blanks creds and NV, including the pairing private key. A reset does not. Before that erase you must run `PAIRING EXPORT`. After programming, run UserApp `INIT PROD` and reuse `pairing-key.hex` to restore pairing and finish enrollment. Standalone `PAIRING LOAD` restores L3 only.
 
 1. Power-cycle or reopen the serial port.
-2. Skip `KEYGEN` / `KEM INIT` if ECC slot 0 and R-MEM slot 510 already hold keys (`TROPIC PUB` succeeds / occupied 510). Replace the P-256 key with MANAGE KEYGEN.
+2. After an `INIT PROD` restore, KEYGEN and KEM INIT already ran with a new PIN. On a chip that was not wiped, skip `KEYGEN` / `KEM INIT` if ECC slot 0 and R-MEM slot 510 already hold keys (`TROPIC PUB` succeeds / occupied 510). Replace the P-256 key with MANAGE KEYGEN.
 3. Arm one TLS session (only one host owns CDC):
 
 ```text

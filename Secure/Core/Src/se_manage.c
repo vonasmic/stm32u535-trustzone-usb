@@ -396,6 +396,17 @@ static uint32_t do_pairing_load(const uint8_t *body, uint16_t body_len, char *ms
     return tropic_map(st, msg, msg_cap, "PAIRING LOAD ok", "PAIRING LOAD failed");
 }
 
+static uint32_t do_tropic_reset(const uint8_t *body, uint16_t body_len, char *msg,
+                                uint16_t msg_cap)
+{
+    if ((body != NULL) && (body_len != 0U)) {
+        set_msg(msg, msg_cap, "bad TROPIC RESET");
+        return SE_MANAGE_PARSE;
+    }
+    return tropic_map(se_tropic_user_wipe(), msg, msg_cap, "TROPIC RESET ok",
+                      "TROPIC RESET failed");
+}
+
 static uint32_t do_owner_replace(const uint8_t *body, uint16_t body_len, char *msg,
                                  uint16_t msg_cap)
 {
@@ -648,6 +659,12 @@ uint32_t se_manage_apply(uint8_t cmd, const uint8_t *pin, uint8_t pin_len,
             return SE_MANAGE_PARSE;
         }
         return do_pairing_export(body, body_len, msg, msg_cap);
+    case SE_MANAGE_TROPIC_RESET:
+        if (pin_len != 0U) {
+            set_msg(msg, msg_cap, "bad TROPIC RESET");
+            return SE_MANAGE_PARSE;
+        }
+        return do_tropic_reset(body, body_len, msg, msg_cap);
     default:
         set_msg(msg, msg_cap, "bad command");
         return SE_MANAGE_BAD_CMD;

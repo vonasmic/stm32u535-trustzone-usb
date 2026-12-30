@@ -32,6 +32,11 @@ extern "C" {
 #define SE_MANAGE_PAIRING_LOAD   9u
 /** Export the host pairing key as a password-wrapped blob. */
 #define SE_MANAGE_PAIRING_EXPORT 10u
+/**
+ * Wipe leftover Tropic user data after L3 is restored. Keeps owner, device
+ * seed, SAE CA, and pairing. Needs a live L3 session.
+ */
+#define SE_MANAGE_TROPIC_RESET   11u
 
 #define SE_MANAGE_OK             0u
 #define SE_MANAGE_ERR            1u

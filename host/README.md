@@ -79,7 +79,7 @@ bash ../run_all.sh
 | E | `test_e_mcounter` | Monotonic cursor advance-before-use |
 | F | `test_f_mlkem` | ML-KEM provision / kem_ct / PIN-gated XOR |
 | G | `test_g_ingest` | QKD ingest / pad store |
-| H | `test_h_pairing` | Pairing-key install, SH0 invalidate, session uses new key, PAIRING EXPORT wrap, wrong-password LOAD, LOAD after NV wipe |
+| H | `test_h_pairing` | Pairing-key install, SH0 invalidate, session uses new key, PAIRING EXPORT wrap, wrong-password LOAD, LOAD after NV wipe, TROPIC RESET after LOAD |
 | I | `test_i_post_tls` | Production `secure_otp_session_feed` encrypt/decrypt consume, OTP reply with slot IDs, 100 KiB encrypt, remaining bytes, decrypt skip-ahead, almost-empty refuse |
 | J | `test_j_peers` | PEER NV add/remove/list, uplink item count `7+3n` |
 | K | `test_k_owner` | First-wins owner, REPLACE, unsigned MANAGE CREDS stream, NV ML-KEM |

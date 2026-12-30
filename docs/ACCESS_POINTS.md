@@ -97,6 +97,7 @@ One request per session: `u8 cmd | u8 pin_len | pin | u16le body_len | body`. PI
 | 8 | PAIRING | X25519 in slot 1–3, factory SH0 burned, private key stays in NV | **High.** Irreversible on silicon. Refused if NV already has a pairing key |
 | 9 | PAIRING LOAD | Unwraps a password-protected pairing blob into NV. No Tropic write | **High.** Reopens L3 after reflash |
 | 10 | PAIRING EXPORT | Returns the pairing key only as a password-wrapped blob | **High.** Required before a reflash; without it L3 pairing is lost |
+| 11 | TROPIC RESET | Wipes leftover Tropic user data after L3 is restored. Keeps owner and pairing | **High.** INIT PROD restore after an MCU erase |
 
 ---
 
